@@ -809,7 +809,7 @@ export function App() {
   };
   return (
     <div
-      className={`app ${sidebarOpen || settingsOpen ? "" : "sidebar-collapsed"} ${settingsOpen ? "settings-view" : page === "home" ? "home-view" : page === "library" ? "library-view" : ""}`}
+      className={`app ${sidebarOpen ? "" : "sidebar-collapsed"} ${settingsOpen ? "settings-view" : page === "home" ? "home-view" : page === "library" ? "library-view" : ""}`}
       onDragEnter={(event) => {
         if (!canDropOrPasteVision || !hasDraggedFiles(event.dataTransfer)) {
           return;
@@ -879,7 +879,7 @@ export function App() {
             <IconButton
               kind="plain"
               size="sm"
-              disabled={settingsOpen}
+              aria-controls="app-sidebar"
               aria-label="切换侧栏"
               aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen((value) => !value)}
@@ -958,6 +958,7 @@ export function App() {
       </header>
       {settingsOpen ? (
         <SettingsPage
+          sidebarOpen={sidebarOpen}
           initialSection={settingsSection}
           settings={settings}
           onSettings={setSettings}
@@ -998,6 +999,7 @@ export function App() {
       ) : (
         <div className="shell">
           <aside
+            id="app-sidebar"
             className="sidebar"
             aria-label="图库导航"
             aria-hidden={!sidebarOpen}

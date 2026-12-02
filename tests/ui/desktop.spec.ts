@@ -967,6 +967,15 @@ test("Settings page navigation, persistent theme and connector copy stay usable"
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const dialog = page.locator(".settings-page");
   await expect(dialog).toBeVisible();
+  const toggle = page.getByRole("button", { name: "切换侧栏" });
+  const sidebar = dialog.locator("#app-sidebar");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(sidebar).toBeHidden();
+  await expect(dialog.getByRole("heading", { name: "通用设置" })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar).toBeVisible();
   await expect(dialog.locator(".settings-menu-item")).toHaveCount(5);
   const assets = await dialog.locator(".settings-icon").evaluateAll((icons) =>
     icons.map((icon) => ({

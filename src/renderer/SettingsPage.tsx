@@ -36,6 +36,7 @@ const sections = [
 ];
 
 export function SettingsPage({
+  sidebarOpen,
   settings,
   onSettings,
   onClose,
@@ -45,6 +46,7 @@ export function SettingsPage({
   libraryContent,
   initialSection = "general",
 }: {
+  sidebarOpen: boolean;
   settings: Settings;
   onSettings: (settings: Settings) => void;
   onClose: () => void;
@@ -151,34 +153,42 @@ export function SettingsPage({
   const menuBar = menuBarLabels(settings, navigator.languages);
   return (
     <div className="shell settings-page">
-      <aside className="settings-sidebar" aria-label="设置导航">
-        <SettingsMenuButton className="settings-back" onClick={onClose}>
-          <SettingsIcon artwork={back} />
-          返回
-        </SettingsMenuButton>
-        <nav className="settings-menu" aria-label="设置分类">
-          {sections.map((section) => (
-            <div key={section.id}>
-              {section.group && (
-                <p className="settings-menu-group">{section.group}</p>
-              )}
-              <SettingsMenuButton
-                className="settings-menu-item"
-                selected={active === section.id}
-                aria-current={active === section.id ? "location" : undefined}
-                onClick={() => {
-                  setActive(section.id);
-                  content.current
-                    ?.querySelector(`#settings-${section.id}`)
-                    ?.scrollIntoView({ block: "start", behavior: "instant" });
-                }}
-              >
-                <SettingsIcon artwork={section.icon} />
-                {section.label}
-              </SettingsMenuButton>
-            </div>
-          ))}
-        </nav>
+      <aside
+        id="app-sidebar"
+        className="sidebar"
+        aria-label="设置导航"
+        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
+      >
+        <div className="sidebar-inner settings-sidebar">
+          <SettingsMenuButton className="settings-back" onClick={onClose}>
+            <SettingsIcon artwork={back} />
+            返回
+          </SettingsMenuButton>
+          <nav className="settings-menu" aria-label="设置分类">
+            {sections.map((section) => (
+              <div key={section.id}>
+                {section.group && (
+                  <p className="settings-menu-group">{section.group}</p>
+                )}
+                <SettingsMenuButton
+                  className="settings-menu-item"
+                  selected={active === section.id}
+                  aria-current={active === section.id ? "location" : undefined}
+                  onClick={() => {
+                    setActive(section.id);
+                    content.current
+                      ?.querySelector(`#settings-${section.id}`)
+                      ?.scrollIntoView({ block: "start", behavior: "instant" });
+                  }}
+                >
+                  <SettingsIcon artwork={section.icon} />
+                  {section.label}
+                </SettingsMenuButton>
+              </div>
+            ))}
+          </nav>
+        </div>
       </aside>
       <main
         className="workspace settings-sections"
