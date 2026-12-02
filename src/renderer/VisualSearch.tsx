@@ -1,7 +1,9 @@
 import { useState, type DragEvent } from "react";
-import { Button as TagButton } from "@base-ui/react/button";
+import { Button as BaseButton } from "@base-ui/react/button";
 import {
   ClipboardRegular,
+  CloseRegular,
+  DownRegular,
   PicAIRegular,
   Upload2Regular,
 } from "@mingcute/react/core-regular";
@@ -12,36 +14,48 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import imageTagClose from "./design-assets/image-tag/close.svg?url";
+import { Spinner } from "@/components/ui/spinner";
 import { hasDraggedFiles } from "./visual-search";
 import "./visual-search.css";
 
-export function VisualSearchPopover({
-  open,
-  onOpenChange,
-  active,
+export function VisualSearchTray({
+  collapsed,
+  onToggleCollapse,
+  onClose,
   modelReady,
+  reference,
+  busy,
+  resultCount,
   scopeLabel,
+  error,
   pasting,
   onPickFile,
   onDropFile,
   onPasteClipboard,
+  onRemoveReference,
+  onRetry,
   onConfigureModel,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  active: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onClose: () => void;
   modelReady: boolean;
+  reference?: string;
+  busy: boolean;
+  resultCount: number;
   scopeLabel: string;
+  error?: string;
   pasting: boolean;
   onPickFile: () => void;
   onDropFile: (file: File) => void;
   onPasteClipboard: () => void;
+  onRemoveReference: () => void;
+  onRetry: () => void;
   onConfigureModel: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
 
-  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+  function handleDragOver(event: DragEvent<HTMLElement>) {
     if (!modelReady || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -49,174 +63,209 @@ export function VisualSearchPopover({
     if (!dragging) setDragging(true);
   }
 
-  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+  function handleDragLeave(event: DragEvent<HTMLElement>) {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
       return;
     }
     setDragging(false);
   }
 
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
+  function handleDrop(event: DragEvent<HTMLElement>) {
     if (!modelReady) return;
     event.preventDefault();
     event.stopPropagation();
     setDragging(false);
     const file = event.dataTransfer.files?.[0];
-    if (file) {
-      onOpenChange(false);
-      onDropFile(file);
-    }
+    if (file) onDropFile(file);
   }
 
+  const hintText = !modelReady
+    ? "请先配置支持图片输入的视觉模型"
+    : busy
+      ? "正在匹配相似图标"
+      : error
+        ? error
+        : reference
+          ? resultCount > 0
+            ? `找到 ${resultCount} 个相似图标 · ${scopeLabel}`
+            : `未找到相似图标 · ${scopeLabel}`
+          : "拖入、选图或按 ⌘V 粘贴参考图";
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setDragging(false);
-        onOpenChange(next);
-      }}
+    <section
+      className="visual-tray"
+      aria-label="以图搜图"
+      data-collapsed={collapsed || undefined}
+      data-dragging={dragging || undefined}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
     >
-      <PopoverTrigger
-        render={
+      <div className="visual-tray-header">
+        <div
+          className="visual-tray-heading"
+          onClick={collapsed ? onToggleCollapse : undefined}
+        >
+          <PicAIRegular
+            size={15}
+            className="visual-tray-heading-icon"
+            aria-hidden="true"
+          />
+          <span className="visual-tray-title">以图搜图</span>
+          <span
+            className="visual-tray-hint"
+            data-error={Boolean(error && !busy) || undefined}
+            title={hintText}
+          >
+            {hintText}
+          </span>
+        </div>
+
+        <div className="visual-tray-controls">
+          {error && reference && !busy && (
+            <Button kind="plain" size="sm" onClick={onRetry}>
+              重试
+            </Button>
+          )}
           <IconButton
             kind="plain"
-            size="md"
-            selected={active || open}
-            aria-label="以图搜图"
-            title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
+            size="sm"
+            aria-label={collapsed ? "展开以图搜图" : "收起以图搜图"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "展开" : "收起"}
+            onClick={onToggleCollapse}
           >
-            <PicAIRegular size={16} aria-hidden="true" />
+            <DownRegular
+              size={16}
+              className="visual-tray-chevron"
+              data-collapsed={collapsed || undefined}
+              aria-hidden="true"
+            />
           </IconButton>
-        }
-      />
-      <PopoverContent
-        side="bottom"
-        align="end"
-        sideOffset={6}
-        className="visual-search-popover"
-        aria-label={`以图搜图 · ${scopeLabel}`}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+          <IconButton
+            kind="plain"
+            size="sm"
+            aria-label="关闭以图搜图"
+            title={reference ? "关闭并退出以图搜图 (Esc)" : "关闭 (Esc)"}
+            onClick={onClose}
+          >
+            <CloseRegular size={16} aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>
+
+      <div
+        className="visual-tray-body"
+        data-collapsed={collapsed || undefined}
+        inert={collapsed || undefined}
       >
-        {modelReady ? (
-          <>
-            <div
-              role="button"
-              tabIndex={0}
-              className="visual-search-dropzone"
-              data-dragging={dragging || undefined}
-              onClick={() => {
-                onOpenChange(false);
-                onPickFile();
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                onOpenChange(false);
-                onPickFile();
-              }}
-            >
-              <span className="visual-search-dropzone-icon" aria-hidden="true">
-                {dragging ? (
-                  <PicAIRegular size={20} />
-                ) : (
-                  <Upload2Regular size={20} />
-                )}
+        <div className="visual-tray-body-inner">
+          {!modelReady ? (
+            <div className="visual-tray-setup">
+              <span className="visual-tray-setup-desc">
+                添加支持图片输入的模型后，即可通过本地图片或截图检索相似图标
               </span>
-              <span className="visual-search-dropzone-title">
-                {dragging ? "松开即可开始检索" : "拖入或选择参考图"}
-              </span>
-              <span className="visual-search-dropzone-hint">
-                PNG、JPEG、WebP · 最大 8 MB
-              </span>
+              <Button kind="filled" size="sm" onClick={onConfigureModel}>
+                前往模型配置
+              </Button>
             </div>
+          ) : (
+            <div className="visual-tray-content">
+              {reference && (
+                <div className="visual-tray-thumb-card">
+                  <Popover>
+                    <PopoverTrigger
+                      render={
+                        <button
+                          type="button"
+                          className="visual-tray-thumb-trigger"
+                          aria-label="预览参考图"
+                          title="点击放大查看参考图"
+                        >
+                          <img src={reference} alt="图片搜索参考" />
+                        </button>
+                      }
+                    />
+                    <PopoverContent
+                      side="top"
+                      align="start"
+                      sideOffset={8}
+                      className="visual-search-preview-popover"
+                    >
+                      <div className="visual-search-preview-stage">
+                        <img src={reference} alt="参考图放大预览" />
+                      </div>
+                      <div className="visual-search-preview-caption">
+                        当前参考图
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                  <BaseButton
+                    className="visual-tray-thumb-remove"
+                    aria-label="移除参考图"
+                    title="移除参考图"
+                    onClick={onRemoveReference}
+                  >
+                    <CloseRegular size={12} aria-hidden="true" />
+                  </BaseButton>
+                </div>
+              )}
 
-            <Button
-              kind="plain"
-              size="md"
-              loading={pasting}
-              leftIcon={<ClipboardRegular size={16} />}
-              className="visual-search-paste-action"
-              onClick={onPasteClipboard}
-            >
-              <span className="visual-search-paste-label">粘贴剪贴板图片</span>
-              <span className="visual-search-shortcut" aria-hidden="true">
-                ⌘V
-              </span>
-            </Button>
-          </>
-        ) : (
-          <div className="visual-search-setup">
-            <p className="visual-search-setup-title">尚未配置视觉模型</p>
-            <p className="visual-search-setup-desc">
-              添加支持图片输入的模型后，即可通过本地图片或截图检索相似图标
-            </p>
-            <Button
-              kind="filled"
-              size="sm"
-              className="visual-search-setup-action"
-              onClick={() => {
-                onOpenChange(false);
-                onConfigureModel();
-              }}
-            >
-              前往模型配置
-            </Button>
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
+              <BaseButton
+                className={`visual-tray-card visual-tray-drop-card${reference ? " is-compact" : ""}`}
+                data-dragging={dragging || undefined}
+                onClick={onPickFile}
+              >
+                <span className="visual-tray-card-icon" aria-hidden="true">
+                  {dragging ? (
+                    <PicAIRegular size={18} />
+                  ) : (
+                    <Upload2Regular size={18} />
+                  )}
+                </span>
+                <span className="visual-tray-card-text">
+                  <span className="visual-tray-card-title">
+                    {dragging
+                      ? "松开即可开始检索"
+                      : reference
+                        ? "更换参考图"
+                        : "拖入或选择参考图"}
+                  </span>
+                  <span className="visual-tray-card-meta">
+                    {reference ? "点击或拖入替换" : "PNG、JPEG、WebP · 最大 8 MB"}
+                  </span>
+                </span>
+              </BaseButton>
 
-export function VisualReferenceTag({
-  reference,
-  onClear,
-}: {
-  reference: string;
-  onClear: () => void;
-}) {
-  return (
-    <span className="reference-tag">
-      <Popover>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              className="reference-tag-preview"
-              aria-label="预览参考图"
-              title="点击查看参考图"
-            >
-              <img
-                className="reference-tag-thumbnail"
-                src={reference}
-                alt="图片搜索参考"
-              />
-            </button>
-          }
-        />
-        <PopoverContent
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          className="visual-search-preview-popover"
-        >
-          <div className="visual-search-preview-stage">
-            <img src={reference} alt="参考图放大预览" />
-          </div>
-          <div className="visual-search-preview-caption">当前参考图</div>
-        </PopoverContent>
-      </Popover>
-      <TagButton
-        className="reference-tag-remove"
-        aria-label="移除参考图"
-        title="移除参考图 (Esc)"
-        onClick={onClear}
-      >
-        <img src={imageTagClose} alt="" width={16} height={16} />
-      </TagButton>
-    </span>
+              <BaseButton
+                className={`visual-tray-card${reference ? " is-compact" : ""}`}
+                disabled={pasting}
+                aria-busy={pasting || undefined}
+                onClick={onPasteClipboard}
+              >
+                <span className="visual-tray-card-icon" aria-hidden="true">
+                  {pasting ? (
+                    <Spinner
+                      role={undefined}
+                      aria-label={undefined}
+                      color="var(--nico-color-icon-subtle)"
+                    />
+                  ) : (
+                    <ClipboardRegular size={18} />
+                  )}
+                </span>
+                <span className="visual-tray-card-text">
+                  <span className="visual-tray-card-title">
+                    {reference ? "粘贴新图" : "粘贴剪贴板图片"}
+                  </span>
+                  <span className="visual-tray-card-meta">快捷键 ⌘V</span>
+                </span>
+              </BaseButton>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 
