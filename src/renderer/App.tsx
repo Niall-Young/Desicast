@@ -1740,7 +1740,7 @@ export function App() {
                       />
                     </Field>
                     <div className="settings-note">
-                      DesiCast 0.1.0 · 本地图库与独立 MCP 服务
+                      DesiCast 0.2.0 · 本地图库与独立 MCP 服务
                       <br />
                       图标本身保留来源的视觉风格。
                     </div>

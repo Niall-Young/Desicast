@@ -311,7 +311,7 @@ async function call(method: string, input: unknown) {
       const info = mcpInfo(),
         client = new Client({
           name: "desicast-desktop-check",
-          version: "0.1.0",
+          version: "0.2.0",
         });
       const env = Object.fromEntries(
         Object.entries({ ...process.env, ...info.env }).filter(
