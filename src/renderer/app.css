@@ -758,8 +758,8 @@ pre {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 12px 16px;
 }
 .repository-row + .repository-row::before {
   content: "";
@@ -782,17 +782,6 @@ pre {
   gap: 12px;
   min-width: 0;
   flex: 1;
-}
-.repository-icon {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--nico-border-radius-sm);
-  background: var(--nico-color-background-neutral-subtle);
-  flex-shrink: 0;
-  color: var(--nico-color-icon-subtle);
 }
 .repository-main {
   display: flex;
@@ -821,20 +810,10 @@ pre {
 .repository-status {
   flex-shrink: 0;
 }
-.repository-tag {
-  font-size: var(--nico-font-size-xs);
-  line-height: var(--nico-line-height-xs);
-  color: var(--nico-color-text-subtlest);
-  padding: 0 6px;
-  border-radius: var(--nico-border-radius-xs);
-  background: var(--nico-color-background-neutral-subtle);
-  flex-shrink: 0;
-}
 .repository-meta-line {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0 6px;
+  gap: 6px;
   margin: 0;
   font-size: var(--nico-font-size-xs);
   line-height: var(--nico-line-height-xs);
@@ -842,23 +821,19 @@ pre {
   min-width: 0;
 }
 .repository-url {
-  color: var(--nico-color-text-subtle);
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .repository-sep {
   color: var(--nico-color-text-disabled);
+  flex-shrink: 0;
   user-select: none;
 }
 .repository-stat {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.repository-commit {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .repository-actions {
@@ -868,7 +843,7 @@ pre {
   flex-shrink: 0;
 }
 .repository-error-banner {
-  margin-left: 48px;
+  margin-left: 28px;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -1041,7 +1016,7 @@ pre {
     gap: 12px;
   }
   .repository-actions {
-    margin-left: 48px;
+    margin-left: 28px;
   }
   .repository-error-banner {
     margin-left: 0;

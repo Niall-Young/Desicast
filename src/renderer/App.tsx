@@ -47,7 +47,6 @@ import {
   SearchRegular,
   ClassifyRegular,
   Settings1Regular,
-  FolderRegular,
   CopyRegular,
   DownloadRegular,
   AddRegular,
@@ -1862,20 +1861,6 @@ function formatRepositoryUrl(url?: string) {
   return url.replace(/^https?:\/\//i, "").replace(/\.git$/i, "");
 }
 
-function formatSyncTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-  if (sameDay) return `今天 ${time}`;
-  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${time}`;
-}
-
 function RepositorySettings({
   onRemove,
   sources,
@@ -1937,90 +1922,61 @@ function RepositorySettings({
           {sources.map((source) => {
             const isSyncing = Boolean(syncingIds?.has(source.id));
             const displayUrl = formatRepositoryUrl(source.url);
-            const fullSyncTime = source.syncedAt
-              ? new Date(source.syncedAt).toLocaleString()
-              : undefined;
+            const status = isSyncing
+              ? { color: "information" as const, label: "同步中" }
+              : source.error
+                ? { color: "negative" as const, label: "同步失败" }
+                : !source.syncedAt
+                  ? { color: "neutral" as const, label: "待同步" }
+                  : undefined;
+            const iconCountText =
+              source.syncedAt || source.iconCount > 0
+                ? `${source.iconCount.toLocaleString()} 个图标`
+                : undefined;
             return (
               <div className="repository-row" key={source.id}>
                 <div className="repository-row-main">
                   <div className="repository-identity">
-                    <div className="repository-icon" aria-hidden="true">
-                      <FolderRegular size={18} />
-                    </div>
+                    <DesignIcon name="book-row" />
                     <div className="repository-main">
                       <div className="repository-title-line">
                         <span className="repository-name" title={source.name}>
                           {source.name}
                         </span>
-                        <StatusIndicator
-                          className="repository-status"
-                          color={
-                            isSyncing
-                              ? "information"
-                              : source.error
-                                ? "negative"
-                                : source.syncedAt
-                                  ? "positive"
-                                  : "neutral"
-                          }
-                        >
-                          {isSyncing
-                            ? "同步中"
-                            : source.error
-                              ? "需检查"
-                              : source.syncedAt
-                                ? "已同步"
-                                : "待同步"}
-                        </StatusIndicator>
-                        {source.hasCredential && (
-                          <span className="repository-tag">私有凭证</span>
+                        {status && (
+                          <StatusIndicator
+                            className="repository-status"
+                            color={status.color}
+                          >
+                            {status.label}
+                          </StatusIndicator>
                         )}
                       </div>
-                      <p className="repository-meta-line">
-                        {displayUrl && (
-                          <span className="repository-url" title={source.url}>
-                            {displayUrl}
-                          </span>
-                        )}
-                        <span className="repository-sep" aria-hidden="true">
-                          ·
-                        </span>
-                        <span>{source.branch}</span>
-                        <span className="repository-sep" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="repository-stat">
-                          {source.iconCount} 个图标
-                        </span>
-                        <span className="repository-sep" aria-hidden="true">
-                          ·
-                        </span>
-                        <span
-                          className={
-                            source.commit
-                              ? "repository-commit"
-                              : "repository-stat"
-                          }
-                        >
-                          {source.commit?.slice(0, 7) ?? "等待首次同步"}
-                        </span>
-                        {source.syncedAt && (
-                          <>
+                      {(displayUrl || iconCountText) && (
+                        <p className="repository-meta-line">
+                          {displayUrl && (
+                            <span
+                              className="repository-url"
+                              title={source.url}
+                            >
+                              {displayUrl}
+                            </span>
+                          )}
+                          {displayUrl && iconCountText && (
                             <span
                               className="repository-sep"
                               aria-hidden="true"
                             >
                               ·
                             </span>
-                            <span
-                              className="repository-stat"
-                              title={`上次同步 ${fullSyncTime}`}
-                            >
-                              更新于 {formatSyncTime(source.syncedAt)}
+                          )}
+                          {iconCountText && (
+                            <span className="repository-stat">
+                              {iconCountText}
                             </span>
-                          </>
-                        )}
-                      </p>
+                          )}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="repository-actions">
