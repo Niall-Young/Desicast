@@ -33,6 +33,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 import { readClipboardImage } from "./clipboard-image";
 import { MenuBarController } from "./menu-bar";
+import { isPackagedRuntime } from "./runtime";
 import { menuBarLabels } from "../shared/menu-bar";
 import { readMcpConnections } from "../mcp/connections";
 
@@ -91,15 +92,16 @@ function showWindow() {
   window!.show();
   window!.focus();
 }
-const testMode = process.env.DESICAST_TEST_MODE === "1" && !app.isPackaged;
+const packaged = isPackagedRuntime(app.isPackaged, process.defaultApp);
+const testMode = process.env.DESICAST_TEST_MODE === "1" && !packaged;
 function mcpInfo() {
-  const command = app.isPackaged
+  const command = packaged
     ? join(process.resourcesPath, "desicast-mcp")
     : process.execPath;
-  const args = app.isPackaged
+  const args = packaged
     ? []
     : [join(app.getAppPath(), "dist/mcp/server.mjs")];
-  const env = app.isPackaged ? {} : { ELECTRON_RUN_AS_NODE: "1" };
+  const env = packaged ? {} : { ELECTRON_RUN_AS_NODE: "1" };
   const allArgs = [...args, "--data-dir", dataDirectory];
   const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
   return {
@@ -112,17 +114,17 @@ function mcpInfo() {
           desicast: {
             command,
             args: allArgs,
-            ...(app.isPackaged ? {} : { env }),
+            ...(packaged ? {} : { env }),
           },
         },
       },
       null,
       2,
     ),
-    codexCommand: `codex mcp add desicast ${app.isPackaged ? "" : "--env ELECTRON_RUN_AS_NODE=1 "}-- ${[command, ...allArgs].map(quote).join(" ")}`,
-    claudeCommand: `claude mcp add ${app.isPackaged ? "" : "--env ELECTRON_RUN_AS_NODE=1 "}--transport stdio --scope user desicast -- ${[command, ...allArgs].map(quote).join(" ")}`,
+    codexCommand: `codex mcp add desicast ${packaged ? "" : "--env ELECTRON_RUN_AS_NODE=1 "}-- ${[command, ...allArgs].map(quote).join(" ")}`,
+    claudeCommand: `claude mcp add ${packaged ? "" : "--env ELECTRON_RUN_AS_NODE=1 "}--transport stdio --scope user desicast -- ${[command, ...allArgs].map(quote).join(" ")}`,
     dataDirectory,
-    packaged: app.isPackaged,
+    packaged,
   };
 }
 async function exportFiles(result: ExportResult) {
@@ -366,19 +368,19 @@ function createWindow() {
   window.on("closed", () => {
     window = undefined;
   });
-  if (process.env.DESICAST_DEV_URL && !app.isPackaged)
+  if (process.env.DESICAST_DEV_URL && !packaged)
     window.loadURL(process.env.DESICAST_DEV_URL);
   else window.loadFile(join(__dirname, "../renderer/index.html"));
 }
 async function bootstrap() {
   await app.whenReady();
-  if (!app.isPackaged && process.platform === "darwin")
+  if (!packaged && process.platform === "darwin")
     app.dock?.setIcon(join(app.getAppPath(), "assets/icon.png"));
   if (!app.requestSingleInstanceLock()) {
     app.quit();
   } else {
     if (
-      !app.isPackaged &&
+      !packaged &&
       process.env.DESICAST_DEV_SESSION &&
       process.env.DESICAST_DEV_SESSION_FILE
     )

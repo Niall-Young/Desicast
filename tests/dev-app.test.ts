@@ -5,12 +5,21 @@ import { access, readFile, readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
+import { isPackagedRuntime } from "../src/electron/runtime";
 
 const electron = createRequire(import.meta.url)("electron") as string;
 
 const run = promisify(execFile);
 const helper = () =>
   import(new URL("../scripts/dev-app.mjs", import.meta.url).href);
+
+test("renamed macOS dev runtime is treated as unpackaged when booted via defaultApp", () => {
+  assert.equal(isPackagedRuntime(true, true), false);
+  assert.equal(isPackagedRuntime(false, true), false);
+  assert.equal(isPackagedRuntime(false, undefined), false);
+  assert.equal(isPackagedRuntime(true, undefined), true);
+  assert.equal(isPackagedRuntime(true, false), true);
+});
 
 test("development launch uses LaunchServices and passes only application environment", async () => {
   const { devAppLaunchArgs } = await helper();
