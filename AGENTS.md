@@ -1,6 +1,6 @@
 # DesiCast
 
-DesiCast is a macOS Electron application, standalone CLI (`desicast`), independent MCP server (with MCP Apps preview UI), and Codex plugin for public and team-owned SVG icons. All entrypoints must use the same source, search, synchronization, and export core. See each independent subpackage's `AGENTS.md` for local guidance.
+DesiCast is a macOS Electron application, zero-resident CLI (`desicast`), version-matched Agent Skill / Codex plugin, and explicit opt-in MCP server (with MCP Apps preview UI) for public and team-owned SVG icons. All entrypoints must use the same source, search, synchronization, and export core; default agent integration uses on-demand CLI + Skill without always-on local MCP daemons, connection heartbeats, or tray polling. See each independent subpackage's `AGENTS.md` for local guidance.
 
 ## Project rules
 

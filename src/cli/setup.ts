@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ export interface McpSetupInfo {
   command: string;
   args: string[];
   dataDir?: string;
+  idleTimeoutSeconds?: number;
   jsonConfig: string;
   tomlConfig: string;
   codexCommand: string;
@@ -35,6 +36,7 @@ export function buildMcpSetup(options: {
   command?: string;
   dataDir?: string;
   includeDataDirArg?: boolean;
+  idleTimeoutSeconds?: number;
 }): McpSetupInfo {
   const client = options.client ?? "codex";
   const command = options.command?.trim() || "desicast";
@@ -42,6 +44,9 @@ export function buildMcpSetup(options: {
     "mcp",
     ...(options.includeDataDirArg && options.dataDir
       ? ["--data-dir", resolve(options.dataDir)]
+      : []),
+    ...(options.idleTimeoutSeconds && options.idleTimeoutSeconds > 0
+      ? ["--idle-timeout", String(options.idleTimeoutSeconds)]
       : []),
   ];
   const jsonConfig = JSON.stringify(
@@ -70,6 +75,7 @@ export function buildMcpSetup(options: {
     command,
     args,
     dataDir: options.dataDir ? resolve(options.dataDir) : undefined,
+    idleTimeoutSeconds: options.idleTimeoutSeconds,
     jsonConfig,
     tomlConfig,
     codexCommand,
@@ -126,7 +132,6 @@ export function locateBundledPluginDir(fromUrl = import.meta.url): string | unde
 export async function stageCodexMarketplace(options: {
   sourcePluginDir?: string;
   targetDir?: string;
-  dataDir?: string;
 } = {}): Promise<{ marketplaceDir: string; pluginDir: string }> {
   const sourcePluginDir = options.sourcePluginDir ?? locateBundledPluginDir();
   if (!sourcePluginDir) {
@@ -142,22 +147,6 @@ export async function stageCodexMarketplace(options: {
   await mkdir(join(marketplaceDir, "plugins"), { recursive: true });
   await mkdir(agentsPluginsDir, { recursive: true });
   await cp(sourcePluginDir, pluginDir, { recursive: true });
-
-  if (options.dataDir) {
-    const mcpPath = join(pluginDir, ".mcp.json");
-    if (existsSync(mcpPath)) {
-      const mcp = JSON.parse(await readFile(mcpPath, "utf8")) as {
-        mcpServers?: Record<string, { env?: Record<string, string> }>;
-      };
-      if (mcp.mcpServers?.desicast) {
-        mcp.mcpServers.desicast.env = {
-          ...(mcp.mcpServers.desicast.env ?? {}),
-          DESICAST_DATA_DIR: resolve(options.dataDir),
-        };
-        await writeFile(mcpPath, `${JSON.stringify(mcp, null, 2)}\n`, "utf8");
-      }
-    }
-  }
 
   const marketplaceManifest = {
     name: "desicast",
@@ -192,7 +181,6 @@ export async function stageCodexMarketplace(options: {
 export async function installCodexPlugin(options: {
   sourcePluginDir?: string;
   targetDir?: string;
-  dataDir?: string;
 } = {}) {
   const staged = await stageCodexMarketplace(options);
   try {
@@ -237,5 +225,28 @@ export async function checkCommandVersion(
     return stdout.trim().split(/\r?\n/)[0] || undefined;
   } catch {
     return undefined;
+  }
+}
+
+export async function openDesktopApp(env: NodeJS.ProcessEnv = process.env) {
+  if (process.platform !== "darwin") {
+    throw new Error("当前仅 macOS 支持唤起 DesiCast 桌面端");
+  }
+  const appPath =
+    env.DESICAST_APP_PATH?.trim() ||
+    (existsSync("/Applications/DesiCast.app")
+      ? "/Applications/DesiCast.app"
+      : undefined);
+  const args = appPath ? [appPath] : ["-a", "DesiCast"];
+  try {
+    await exec("/usr/bin/open", args, { timeout: 10_000 });
+    return { opened: true, target: appPath ?? "DesiCast" };
+  } catch (error) {
+    const err = error as { stderr?: string; message?: string };
+    throw new Error(
+      err.stderr?.trim() ||
+        err.message ||
+        "未找到已安装的 DesiCast.app，请确认已安装桌面应用",
+    );
   }
 }

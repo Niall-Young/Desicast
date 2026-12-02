@@ -9,7 +9,11 @@ import {
   FileSecrets,
   MemorySecrets,
 } from "../src/core/secrets";
-import { renderIconContactSheet } from "../src/core/preview";
+import { renderIconContactSheet, renderIconPreviewHtml } from "../src/core/preview";
+import {
+  inspectCliOnPath,
+  installCliSymlink,
+} from "../src/core/cli-install";
 import { Store } from "../src/core/store";
 import { CLI_VERSION, runCli } from "../src/cli/index";
 import type { Icon, Source } from "../src/core/types";
@@ -341,5 +345,78 @@ test("CLI supports version, help, doctor, library, source, model, search, previe
       await readFile(join(stageDir, ".agents/plugins/marketplace.json"), "utf8"),
     );
     assert.equal(stagedManifest.plugins[0].name, "desicast");
+
+    // status, sources, skill, skills get/install, and interactive HTML preview (zero sharp)
+    const statusRes = await execCli(["status", "--data-dir", dir, "--json"], {
+      secrets,
+    });
+    assert.equal(statusRes.code, 0);
+    assert.equal(JSON.parse(statusRes.stdout).mode, "cli-on-demand");
+
+    const sourcesRes = await execCli(["sources", "--data-dir", dir, "--json"], {
+      secrets,
+    });
+    assert.equal(sourcesRes.code, 0);
+    assert.ok(JSON.parse(sourcesRes.stdout).some((s: Source) => s.id === "repo-demo"));
+
+    const skillRes = await execCli(["skill"], { secrets });
+    assert.equal(skillRes.code, 0);
+    assert.match(skillRes.stdout, /DesiCast CLI Workflow/);
+    assert.match(skillRes.stdout, new RegExp(CLI_VERSION));
+
+    const skillsGetRes = await execCli(["skills", "get", "desicast"], { secrets });
+    assert.equal(skillsGetRes.code, 0);
+    assert.equal(skillsGetRes.stdout, skillRes.stdout);
+
+    const fakeHome = join(dir, "fake-home");
+    const skillsInstallRes = await execCli(
+      ["skills", "install", "--agent", "all", "--target-dir", fakeHome, "--json"],
+      { secrets },
+    );
+    assert.equal(skillsInstallRes.code, 0);
+    const installedSkills = JSON.parse(skillsInstallRes.stdout).installedPaths as string[];
+    assert.equal(installedSkills.length, 2);
+    const stubContent = await readFile(installedSkills[0], "utf8");
+    assert.match(stubContent, /desicast skill/);
+
+    const htmlFile = join(dir, "preview.html");
+    const htmlPreviewRes = await execCli(
+      [
+        "preview",
+        "search",
+        "--source",
+        "repo-demo",
+        "--html",
+        htmlFile,
+        "--fragment",
+        "--data-dir",
+        dir,
+        "--json",
+      ],
+      { secrets },
+    );
+    assert.equal(htmlPreviewRes.code, 0);
+    const htmlOut = await readFile(htmlFile, "utf8");
+    assert.match(htmlOut, /desicast-preview-root/);
+    assert.doesNotMatch(htmlOut, /<!doctype html>/i);
+
+    const fullHtml = renderIconPreviewHtml([teamIcon], { theme: "dark" });
+    assert.match(fullHtml, /<!doctype html>/i);
+
+    // installCliSymlink & inspectCliOnPath
+    const binDir = join(dir, "bin");
+    const targetScript = join(dir, "fake-desicast.mjs");
+    await import("node:fs/promises").then((fs) =>
+      fs.writeFile(targetScript, "#!/usr/bin/env node\n", { mode: 0o755 }),
+    );
+    const linked = await installCliSymlink({
+      targetPath: targetScript,
+      binDir,
+      env: { PATH: binDir },
+    });
+    assert.equal(linked.inPath, true);
+    const inspected = await inspectCliOnPath(fakeHome, { PATH: binDir });
+    assert.equal(inspected.installed, true);
+    assert.equal(inspected.linkPath, linked.linkPath);
   });
 });

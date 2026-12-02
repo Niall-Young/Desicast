@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-test("Codex plugin manifests, marketplace, MCP config, assets, and skill are valid", async () => {
+test("Codex plugin is zero-resident (CLI + Skill only, no always-on .mcp.json) and manifests are valid", async () => {
   const rootPkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const cliPkg = JSON.parse(
     await readFile(resolve("packages/cli/package.json"), "utf8"),
@@ -17,9 +17,6 @@ test("Codex plugin manifests, marketplace, MCP config, assets, and skill are val
   );
   const codexManifest = JSON.parse(
     await readFile(resolve("plugins/desicast/.codex-plugin/plugin.json"), "utf8"),
-  );
-  const mcpConfig = JSON.parse(
-    await readFile(resolve("plugins/desicast/.mcp.json"), "utf8"),
   );
   const skillText = await readFile(
     resolve("plugins/desicast/skills/desicast/SKILL.md"),
@@ -41,6 +38,11 @@ test("Codex plugin manifests, marketplace, MCP config, assets, and skill are val
   assert.equal("@playwright/test" in cliDeps, false);
   assert.equal(cliPkg.bin.desicast, "./bin/desicast.mjs");
 
+  // Zero-resident constraint: Codex plugin must NOT mount a resident stdio MCP server by default
+  assert.equal(portableManifest.mcpServers, undefined);
+  assert.equal(codexManifest.mcpServers, undefined);
+  assert.equal(existsSync(resolve("plugins/desicast/.mcp.json")), false);
+
   // Marketplace registration
   assert.equal(marketplace.name, "desicast");
   assert.equal(marketplace.plugins[0].name, "desicast");
@@ -55,27 +57,17 @@ test("Codex plugin manifests, marketplace, MCP config, assets, and skill are val
   assert.equal(codexUi.displayName, "DesiCast");
 
   // Asset files referenced by manifest exist
-  for (const rel of [
-    codexUi.logo,
-    codexUi.composerIcon,
-    "./scripts/launch-mcp.mjs",
-    "./.mcp.json",
-  ]) {
+  for (const rel of [codexUi.logo, codexUi.composerIcon]) {
     assert.ok(
       existsSync(resolve("plugins/desicast", rel)),
       `missing plugin file ${rel}`,
     );
   }
 
-  // MCP config wires local stdio launcher
-  assert.equal(mcpConfig.mcpServers.desicast.command, "node");
-  assert.deepEqual(mcpConfig.mcpServers.desicast.args, [
-    "${PLUGIN_ROOT}/scripts/launch-mcp.mjs",
-  ]);
-
-  // Skill frontmatter and key tool references
+  // Skill guides zero-resident CLI workflow
   assert.match(skillText, /^---\nname: desicast\n/);
-  assert.match(skillText, /preview_icons/);
-  assert.match(skillText, /browse_icons/);
-  assert.match(skillText, /get_icon/);
+  assert.match(skillText, /desicast skill/);
+  assert.match(skillText, /desicast preview/);
+  assert.match(skillText, /desicast get/);
+  assert.match(skillText, /desicast status/);
 });

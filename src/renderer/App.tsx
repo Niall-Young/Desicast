@@ -1228,11 +1228,11 @@ export function App() {
                 <Button
                   kind="plain"
                   className="mcp-badge"
-                  aria-label="MCP 连接"
+                  aria-label="CLI 与 Skill 配置"
                   onClick={() => setMcpOpen(true)}
                 >
                   <DesignIcon name="check" />
-                  <span>MCP</span>
+                  <span>CLI</span>
                 </Button>
               </div>
             </div>
@@ -1740,9 +1740,9 @@ export function App() {
                       />
                     </Field>
                     <div className="settings-note">
-                      DesiCast 0.2.0 · 本地图库与独立 MCP 服务
+                      DesiCast 0.2.0 · 本地图库与零常驻 CLI
                       <br />
-                      图标本身保留来源的视觉风格。
+                      图标本身保留来源的视觉风格
                     </div>
                   </div>
                 )}

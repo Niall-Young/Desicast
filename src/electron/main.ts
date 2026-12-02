@@ -11,11 +11,17 @@ import {
   nativeImage,
   net,
 } from "electron";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { join, resolve, sep } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { browseRepository } from "../core/repository-access";
 import { IconService } from "../core/service";
+import {
+  inspectCliOnPath,
+  installCliSymlink,
+} from "../core/cli-install";
 import {
   addedPublicLibraries,
   addPublicLibrary,
@@ -33,14 +39,13 @@ import {
   visionSchema,
 } from "../core/contracts";
 import type { ExportResult } from "../core/types";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 import { readClipboardImage } from "./clipboard-image";
 import { MenuBarController } from "./menu-bar";
 import { isPackagedRuntime } from "./runtime";
 import { menuBarLabels } from "../shared/menu-bar";
-import { readMcpConnections } from "../mcp/connections";
+
+const exec = promisify(execFile);
 
 app.setName("DesiCast");
 const dataDirectory =
@@ -57,25 +62,9 @@ const menuBar = new MenuBarController(() => {
   return {
     destroy: () => tray.destroy(),
     setMenu: (labels) => {
-      let connections;
-      try {
-        connections = readMcpConnections(dataDirectory);
-      } catch {}
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          { label: labels.mcp, enabled: false },
-          {
-            label: connections
-              ? connections.length
-                ? labels.connected(connections.length)
-                : labels.disconnected
-              : labels.unavailable,
-            enabled: false,
-          },
-          ...(connections ?? []).map((client) => ({
-            label: `${client.name}${client.version ? ` (${client.version})` : ""}`,
-            enabled: false,
-          })),
+          { label: labels.cliStatus, enabled: false },
           { type: "separator" },
           { label: labels.open, click: showWindow },
           { type: "separator" },
@@ -99,35 +88,61 @@ function showWindow() {
 }
 const packaged = isPackagedRuntime(app.isPackaged, process.defaultApp);
 const testMode = process.env.DESICAST_TEST_MODE === "1" && !packaged;
-function mcpInfo() {
-  const command = packaged
-    ? join(process.resourcesPath, "desicast-mcp")
-    : process.execPath;
-  const args = packaged
-    ? []
-    : [join(app.getAppPath(), "dist/mcp/server.mjs")];
+async function cliInfo() {
+  const cliExecutable = packaged
+    ? join(process.resourcesPath, "bin", "desicast")
+    : join(app.getAppPath(), "dist/cli/index.mjs");
+  const command = packaged ? cliExecutable : process.execPath;
+  const baseArgs = packaged ? [] : [cliExecutable];
   const env = packaged ? {} : { ELECTRON_RUN_AS_NODE: "1" };
-  const allArgs = [...args, "--data-dir", dataDirectory];
-  const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+  const pathStatus = await inspectCliOnPath();
+  const quote = (s: string) =>
+    /^[A-Za-z0-9_./:@=-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
+  const cliInvoke =
+    pathStatus.installed && pathStatus.inPath
+      ? "desicast"
+      : packaged
+        ? quote(cliExecutable)
+        : `ELECTRON_RUN_AS_NODE=1 ${quote(process.execPath)} ${quote(cliExecutable)}`;
+  const codexCommand = [
+    "# 1. 将 DesiCast CLI 软链到 PATH（已安装可跳过）",
+    `${cliInvoke} install-cli`,
+    "",
+    "# 2. 安装零常驻 Codex 插件（CLI + Skill，不常驻后台 MCP）",
+    "desicast setup codex --install",
+  ].join("\n");
+  const claudeCommand = [
+    "# 1. 将 DesiCast CLI 软链到 PATH（已安装可跳过）",
+    `${cliInvoke} install-cli`,
+    "",
+    "# 2. 安装版本自匹配的 Claude Code Skill",
+    "desicast skills install --agent claude",
+  ].join("\n");
+  const configuration = [
+    "# 检查状态与已启用图库（按需执行完即退出）",
+    `${cliInvoke} status --json`,
+    "",
+    "# 检索并生成编号 PNG 预览拼图或交互式 HTML 预览",
+    `${cliInvoke} search settings --json`,
+    `${cliInvoke} preview settings --out /tmp/desicast-preview.png`,
+    `${cliInvoke} preview settings --html /tmp/desicast-preview.html`,
+    "",
+    "# 导出代码或输出版本匹配的 Agent Skill 指南",
+    `${cliInvoke} get public:lucide:settings --target react`,
+    `${cliInvoke} skill`,
+  ].join("\n");
   return {
     command,
-    args: allArgs,
+    cliExecutable,
+    args: [...baseArgs, "--data-dir", dataDirectory],
     env,
-    configuration: JSON.stringify(
-      {
-        mcpServers: {
-          desicast: {
-            command,
-            args: allArgs,
-            ...(packaged ? {} : { env }),
-          },
-        },
-      },
-      null,
-      2,
-    ),
-    codexCommand: `codex mcp add desicast ${packaged ? "" : "--env ELECTRON_RUN_AS_NODE=1 "}-- ${[command, ...allArgs].map(quote).join(" ")}`,
-    claudeCommand: `claude mcp add ${packaged ? "" : "--env ELECTRON_RUN_AS_NODE=1 "}--transport stdio --scope user desicast -- ${[command, ...allArgs].map(quote).join(" ")}`,
+    cliInstalled: pathStatus.installed,
+    cliPath: pathStatus.linkPath,
+    cliInPath: pathStatus.inPath,
+    recommendedDir: pathStatus.recommendedDir,
+    configuration,
+    codexCommand,
+    claudeCommand,
     dataDirectory,
     packaged,
   };
@@ -305,41 +320,39 @@ async function call(method: string, input: unknown) {
               })
               .parse(input),
       );
+    case "cliInfo":
     case "mcpInfo":
-      return mcpInfo();
+      return cliInfo();
+    case "installCli": {
+      const info = await cliInfo();
+      const installed = await installCliSymlink({
+        targetPath: info.cliExecutable,
+      });
+      return { installed, info: await cliInfo() };
+    }
+    case "cliCheck":
     case "mcpCheck": {
-      const info = mcpInfo(),
-        client = new Client({
-          name: "desicast-desktop-check",
-          version: "0.2.0",
-        });
+      const info = await cliInfo();
       const env = Object.fromEntries(
         Object.entries({ ...process.env, ...info.env }).filter(
           (entry): entry is [string, string] => typeof entry[1] === "string",
         ),
       );
-      const transport = new StdioClientTransport({
-        command: info.command,
-        args: info.args,
-        env,
-        stderr: "pipe",
-      });
-      try {
-        await client.connect(transport);
-        const tools = await client.listTools();
-        const response = await client.callTool({
-          name: "list_sources",
-          arguments: {},
-        });
-        if (response.isError) throw new Error("MCP 来源读取失败");
-        const text = response.content as { type: string; text?: string }[];
-        const sources = JSON.parse(
-          text.find((item) => item.type === "text")?.text ?? "[]",
-        );
-        return { tools: tools.tools.length, sourceCount: sources.length };
-      } finally {
-        await client.close();
-      }
+      const { stdout } = await exec(
+        info.command,
+        [...info.args, "status", "--json"],
+        { env, timeout: 10_000 },
+      );
+      const report = JSON.parse(stdout) as {
+        version?: string;
+        sourceCount?: number;
+        activePublicLibraries?: string[];
+      };
+      return {
+        version: report.version ?? "0.2.0",
+        sourceCount: report.sourceCount ?? 0,
+        activeLibraryCount: report.activePublicLibraries?.length ?? 0,
+      };
     }
     case "clipboardImage":
       return readClipboardImage(await clipboard.read());
@@ -438,10 +451,6 @@ async function bootstrap() {
     });
     createWindow();
     updateMenuBar();
-    const menuBarRefresh = setInterval(() => {
-      if (menuBar.enabled) updateMenuBar();
-    }, 2_000);
-    menuBarRefresh.unref();
     if (!testMode)
       for (const source of service.store
         .sources()
@@ -457,7 +466,6 @@ async function bootstrap() {
       if (!menuBar.enabled) app.quit();
     });
     app.on("will-quit", () => {
-      clearInterval(menuBarRefresh);
       menuBar.destroy();
       service.close();
     });

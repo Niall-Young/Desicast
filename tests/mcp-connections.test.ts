@@ -1,88 +1,84 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { readMcpConnections, trackMcpConnection } from "../src/mcp/connections";
 
-test("MCP tracking excludes self-checks and expired, malformed, and dead sessions", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "desicast-connections-"));
+test("MCP connection tracking is a no-op and never writes heartbeat files to disk", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-no-heartbeat-"));
   const stop = trackMcpConnection(directory, { name: "Codex", version: "1" });
-  const stopCheck = trackMcpConnection(directory, {
-    name: "desicast-desktop-check",
-    version: "1",
-  });
   try {
-    assert.deepEqual(readMcpConnections(directory), [
-      { name: "Codex", version: "1" },
-    ]);
-    assert.deepEqual(readMcpConnections(directory, Date.now() + 21_000), []);
-    const folder = join(directory, "mcp-connections");
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, "broken.json"), "{");
-    await writeFile(
-      join(folder, "dead.json"),
-      JSON.stringify({
-        name: "Dead",
-        version: "1",
-        pid: 2147483647,
-        updatedAt: Date.now(),
-      }),
-    );
-    assert.equal(readMcpConnections(directory).length, 1);
-    stop();
     assert.deepEqual(readMcpConnections(directory), []);
+    assert.equal(existsSync(join(directory, "mcp-connections")), false);
   } finally {
     stop();
-    stopCheck();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("separate stdio clients appear only after MCP initialization and disappear on close", async () => {
-  const directory = await mkdtemp(
-    join(tmpdir(), "desicast-stdio-connections-"),
-  );
-  const clients: Client[] = [];
+test("optional stdio MCP server connects cleanly without creating heartbeat files", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-stdio-no-poll-"));
+  const client = new Client({ name: "Codex", version: "test" });
   try {
-    for (const name of ["Codex", "Claude Code", "desicast-desktop-check"]) {
-      const client = new Client({ name, version: "test" });
-      clients.push(client);
-      await client.connect(
-        new StdioClientTransport({
-          command: process.execPath,
-          args: [
-            "--import",
-            "tsx",
-            resolve("src/mcp/server.ts"),
-            "--data-dir",
-            directory,
-          ],
-          stderr: "pipe",
-        }),
-      );
-      await client.listTools();
-    }
-    assert.deepEqual(
-      readMcpConnections(directory).map((client) => client.name),
-      ["Claude Code", "Codex"],
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [
+          "--import",
+          "tsx",
+          resolve("src/mcp/server.ts"),
+          "--data-dir",
+          directory,
+        ],
+        env: { ...process.env, DESICAST_TEST_MODE: "1" },
+        stderr: "pipe",
+      }),
     );
-    await clients[0].close();
-    for (
-      let attempt = 0;
-      attempt < 20 && readMcpConnections(directory).length !== 1;
-      attempt++
-    )
-      await delay(25);
-    assert.deepEqual(
-      readMcpConnections(directory).map((client) => client.name),
-      ["Claude Code"],
-    );
+    const { tools } = await client.listTools();
+    assert.ok(tools.length >= 5);
+    assert.equal(existsSync(join(directory, "mcp-connections")), false);
   } finally {
-    await Promise.all(clients.map((client) => client.close()));
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("optional stdio MCP server supports --idle-timeout auto-exit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-mcp-idle-"));
+  try {
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        resolve("src/mcp/server.ts"),
+        "--data-dir",
+        directory,
+        "--idle-timeout",
+        "1",
+      ],
+      {
+        env: { ...process.env, DESICAST_TEST_MODE: "1" },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    const exitCode = await new Promise<number | null>((resolveExit, reject) => {
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        reject(new Error("MCP server did not exit on idle timeout"));
+      }, 6000);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolveExit(code);
+      });
+    });
+    assert.equal(exitCode, 0);
+  } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });

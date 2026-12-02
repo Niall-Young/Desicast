@@ -1,14 +1,20 @@
 import type { Settings } from "../core/types";
 export interface MCPInfo {
   command: string;
+  cliExecutable: string;
   args: string[];
   env: Record<string, string>;
+  cliInstalled: boolean;
+  cliPath?: string;
+  cliInPath: boolean;
+  recommendedDir: string;
   configuration: string;
   codexCommand: string;
   claudeCommand: string;
   dataDirectory: string;
   packaged: boolean;
 }
+export type CLIInfo = MCPInfo;
 declare global {
   interface Window {
     desicast: {

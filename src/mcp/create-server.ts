@@ -25,7 +25,6 @@ import {
   APP_RESOURCE_URI,
   renderMcpAppHtml,
 } from "./app-ui";
-import { trackMcpConnection } from "./connections";
 
 const APP_UI_META = {
   ui: {
@@ -41,6 +40,7 @@ export interface CreateMcpServerOptions {
   fetcher?: typeof fetch;
   publicApi?: string;
   version?: string;
+  idleTimeoutSeconds?: number;
 }
 
 function result(value: unknown, structuredContent?: Record<string, unknown>) {
@@ -606,20 +606,31 @@ export function createDesiCastMcpServer(options: CreateMcpServerOptions = {}) {
 }
 
 export async function runMcpServer(options: CreateMcpServerOptions = {}) {
-  const { server, service, directory } = createDesiCastMcpServer(options);
-  let disconnect = () => {};
-  server.server.oninitialized = () => {
-    disconnect();
-    const client = server.server.getClientVersion();
-    if (client) disconnect = trackMcpConnection(directory, client);
-  };
-  server.server.onclose = () => disconnect();
-  await server.connect(new StdioServerTransport());
+  const { server, service } = createDesiCastMcpServer(options);
+  let idleTimer: NodeJS.Timeout | undefined;
+  let closed = false;
   const close = () => {
-    disconnect();
+    if (closed) return;
+    closed = true;
+    if (idleTimer) clearTimeout(idleTimer);
     service.close();
     process.exit(0);
   };
+  const idleMs =
+    options.idleTimeoutSeconds && options.idleTimeoutSeconds > 0
+      ? options.idleTimeoutSeconds * 1000
+      : 0;
+  const resetIdleTimer = () => {
+    if (!idleMs) return;
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(close, idleMs);
+    idleTimer.unref();
+  };
+  if (idleMs) {
+    process.stdin.on("data", resetIdleTimer);
+    resetIdleTimer();
+  }
+  await server.connect(new StdioServerTransport());
   process.on("SIGINT", close);
   process.on("SIGTERM", close);
   process.stdin.on("end", close);

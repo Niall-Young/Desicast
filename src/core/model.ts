@@ -1,7 +1,10 @@
-import sharp from "sharp";
 import { z } from "zod";
 import { normalizedSvg } from "./svg";
 import type { Icon, ModelSettings } from "./types";
+
+async function loadSharp() {
+  return (await import("sharp")).default;
+}
 
 const descriptionSchema = z.object({
   keywords: z
@@ -117,6 +120,7 @@ export class VisionModel {
     }
   }
   async describe(dataUrl: string) {
+    const sharp = await loadSharp();
     const input = await sharp(imageBuffer(dataUrl), {
       limitInputPixels: 16_000_000,
     })
@@ -148,6 +152,7 @@ export class VisionModel {
       columns = 6,
       rows = Math.ceil(candidates.length / columns);
     if (!candidates.length) return [];
+    const sharp = await loadSharp();
     const composites = await Promise.all(
       candidates.map(async (icon, index) => {
         const artwork = Buffer.from(normalizedSvg(icon.svg, 64, "#111111"));

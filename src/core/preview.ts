@@ -1,5 +1,5 @@
-import sharp from "sharp";
-import { normalizedSvg } from "./svg";
+import type sharp from "sharp";
+import { normalizedSvg, sanitizeSvg } from "./svg";
 import type { Icon } from "./types";
 
 export interface ContactSheetOptions {
@@ -32,7 +32,7 @@ function truncateLabel(value: string, maxChars: number): string {
 }
 
 /**
- * Renders a crisp labeled PNG contact sheet of up to 16 icons using sharp.
+ * Renders a crisp labeled PNG contact sheet of up to 16 icons using lazily loaded sharp.
  * Each icon SVG is sanitized and rasterized independently before compositing
  * so untrusted or complex icon geometry cannot break the grid layout.
  */
@@ -45,6 +45,7 @@ export async function renderIconContactSheet(
     throw new Error("没有可预览的图标");
   }
 
+  const sharpLib = (await import("sharp")).default;
   const theme = options.theme === "dark" ? "dark" : "light";
   const palette =
     theme === "dark"
@@ -112,7 +113,7 @@ export async function renderIconContactSheet(
 
     try {
       const safeSvg = normalizedSvg(icon.svg, iconSize, palette.iconColor);
-      const renderedIcon = await sharp(Buffer.from(safeSvg), { density: 144 })
+      const renderedIcon = await sharpLib(Buffer.from(safeSvg), { density: 144 })
         .resize(iconSize, iconSize, {
           fit: "contain",
           background: { r: 0, g: 0, b: 0, alpha: 0 },
@@ -136,7 +137,7 @@ export async function renderIconContactSheet(
     ${cardsSvg.join("\n")}
   </svg>`;
 
-  const buffer = await sharp(Buffer.from(baseSvg))
+  const buffer = await sharpLib(Buffer.from(baseSvg))
     .composite(composites)
     .png({ compressionLevel: 9 })
     .toBuffer();
@@ -149,4 +150,130 @@ export async function renderIconContactSheet(
     height,
     count: items.length,
   };
+}
+
+/**
+ * Generates a self-contained interactive HTML preview (zero external requests,
+ * zero sharp dependency, zero resident server) for viewing and picking icons.
+ */
+export function renderIconPreviewHtml(
+  icons: Icon[],
+  options: { theme?: "light" | "dark"; title?: string; fragment?: boolean } = {},
+): string {
+  const items = icons.slice(0, 48).map((icon, index) => ({
+    index: index + 1,
+    id: icon.id,
+    name: icon.name,
+    collection: icon.collection,
+    license: icon.license ?? "",
+    sourceUrl: icon.sourceUrl,
+    svg: sanitizeSvg(icon.svg),
+  }));
+  if (!items.length) throw new Error("没有可预览的图标");
+
+  const theme = options.theme === "dark" ? "dark" : "light";
+  const title = options.title?.trim() || "DesiCast 图标预览";
+  const dataJson = JSON.stringify(items).replaceAll("<", "\\u003c");
+  const rootId = "desicast-preview-root";
+
+  const body = `<div id="${rootId}" data-theme="${theme}" style="font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;background:${theme === "dark" ? "#141416" : "#f7f7f8"};color:${theme === "dark" ? "#f4f4f5" : "#18181b"};padding:16px;border-radius:12px;">
+  <style>
+    #${rootId} * { box-sizing: border-box; }
+    #${rootId}[data-theme="dark"] { --bg:#141416; --card:#1d1d21; --border:#2e2e36; --muted:#a1a1aa; --text:#f4f4f5; --active:#2b2b33; }
+    #${rootId}[data-theme="light"] { --bg:#f7f7f8; --card:#ffffff; --border:#e4e4e7; --muted:#71717a; --text:#18181b; --active:#ededf0; }
+    #${rootId} { background:var(--bg); color:var(--text); }
+    #${rootId} .dc-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+    #${rootId} .dc-title { font-size:15px; font-weight:600; }
+    #${rootId} .dc-btn { border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:8px; padding:5px 10px; font:inherit; font-size:12px; cursor:pointer; }
+    #${rootId} .dc-layout { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:12px; }
+    @media (max-width:680px) { #${rootId} .dc-layout { grid-template-columns:1fr; } }
+    #${rootId} .dc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:10px; }
+    #${rootId} .dc-card { border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:10px; padding:12px 8px 10px; display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; text-align:center; }
+    #${rootId} .dc-card.selected { border-color:var(--text); background:var(--active); }
+    #${rootId} .dc-svg { width:32px; height:32px; display:flex; align-items:center; justify-content:center; }
+    #${rootId} .dc-svg svg { width:28px; height:28px; display:block; }
+    #${rootId} .dc-name { font-size:12px; font-weight:500; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #${rootId} .dc-meta { font-size:11px; color:var(--muted); width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #${rootId} .dc-detail { border:1px solid var(--border); background:var(--card); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+    #${rootId} .dc-stage { height:104px; border-radius:8px; border:1px solid var(--border); background:var(--bg); display:flex; align-items:center; justify-content:center; }
+    #${rootId} .dc-stage svg { width:52px; height:52px; }
+    #${rootId} .dc-cmd { font-family:ui-monospace,Menlo,monospace; font-size:11px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:8px; word-break:break-all; margin:0; }
+  </style>
+  <div class="dc-bar">
+    <div class="dc-title">${escapeXml(title)}</div>
+    <button type="button" class="dc-btn" data-action="theme">切换明暗</button>
+  </div>
+  <div class="dc-layout">
+    <div class="dc-grid" data-role="grid"></div>
+    <div class="dc-detail" data-role="detail">
+      <div class="dc-stage" data-role="stage"></div>
+      <div style="font-weight:600;font-size:14px" data-role="name"></div>
+      <div style="font-size:11px;color:var(--muted);word-break:break-all" data-role="id"></div>
+      <pre class="dc-cmd" data-role="cmd"></pre>
+      <button type="button" class="dc-btn" data-action="copy-id">复制图标 ID</button>
+    </div>
+  </div>
+  <script>
+  (() => {
+    const items = ${dataJson};
+    const root = document.getElementById("${rootId}");
+    const grid = root.querySelector('[data-role="grid"]');
+    const stage = root.querySelector('[data-role="stage"]');
+    const nameEl = root.querySelector('[data-role="name"]');
+    const idEl = root.querySelector('[data-role="id"]');
+    const cmdEl = root.querySelector('[data-role="cmd"]');
+    let current = items[0];
+    function mountSvg(target, markup) {
+      target.textContent = "";
+      const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+      if (doc.documentElement && doc.documentElement.tagName.toLowerCase() === "svg") {
+        target.appendChild(document.importNode(doc.documentElement, true));
+      }
+    }
+    function select(item) {
+      current = item;
+      grid.querySelectorAll(".dc-card").forEach((el, idx) => el.classList.toggle("selected", items[idx].id === item.id));
+      mountSvg(stage, item.svg);
+      nameEl.textContent = "#" + item.index + " " + item.name;
+      idEl.textContent = item.id + (item.license ? " · " + item.license : "");
+      cmdEl.textContent = "desicast get " + item.id + " --target react";
+    }
+    items.forEach((item) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "dc-card";
+      const box = document.createElement("div");
+      box.className = "dc-svg";
+      mountSvg(box, item.svg);
+      const label = document.createElement("div");
+      label.className = "dc-name";
+      label.textContent = "#" + item.index + " " + item.name;
+      const meta = document.createElement("div");
+      meta.className = "dc-meta";
+      meta.textContent = item.collection;
+      card.append(box, label, meta);
+      card.addEventListener("click", () => select(item));
+      grid.appendChild(card);
+    });
+    root.querySelector('[data-action="theme"]').addEventListener("click", () => {
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    });
+    root.querySelector('[data-action="copy-id"]').addEventListener("click", () => {
+      if (current && navigator.clipboard) navigator.clipboard.writeText(current.id).catch(() => {});
+    });
+    if (current) select(current);
+  })();
+  </script>
+</div>`;
+
+  if (options.fragment) return body;
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeXml(title)}</title>
+</head>
+<body style="margin:0;padding:12px;background:${theme === "dark" ? "#0f0f11" : "#f1f1f3"};">${body}</body>
+</html>`;
 }

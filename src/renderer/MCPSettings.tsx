@@ -11,7 +11,7 @@ import {
   ModalBody,
   ModalFooter,
 } from "@/components/ui/modal";
-import { api, type MCPInfo } from "./api";
+import { api, type CLIInfo } from "./api";
 import { SegmentedIndicator } from "./SegmentedIndicator";
 import close from "./design-assets/mcp-close.svg?url";
 import chatgpt from "./design-assets/mcp-chatgpt.svg?url";
@@ -23,24 +23,24 @@ import "./mcp-settings.css";
 const clients = [
   {
     id: "codex",
-    label: "ChatGPT",
+    label: "Codex",
     icon: chatgpt,
     field: "codexCommand",
-    copyLabel: "复制 Codex 命令",
+    copyLabel: "复制 Codex 接入命令",
   },
   {
     id: "claude",
-    label: "Claude code",
+    label: "Claude Code",
     icon: claude,
     field: "claudeCommand",
-    copyLabel: "复制 Claude Code 命令",
+    copyLabel: "复制 Claude Code 接入命令",
   },
   {
     id: "other",
-    label: "其他",
+    label: "命令行",
     icon: other,
     field: "configuration",
-    copyLabel: "复制 MCP JSON",
+    copyLabel: "复制 CLI 常用命令",
   },
 ] as const;
 
@@ -53,12 +53,13 @@ export function MCPSettings({
   onError: (error: unknown) => void;
   onNotice: (message: string) => void;
 }) {
-  const [info, setInfo] = useState<MCPInfo>();
+  const [info, setInfo] = useState<CLIInfo>();
   const [loadError, setLoadError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"check" | "install" | null>(null);
+
   useEffect(() => {
     let active = true;
-    api<MCPInfo>("mcpInfo")
+    api<CLIInfo>("cliInfo")
       .then((value) => {
         if (active) setInfo(value);
       })
@@ -71,21 +72,45 @@ export function MCPSettings({
       active = false;
     };
   }, []);
+
   async function check() {
-    setBusy(true);
+    setBusy("check");
     try {
-      const value = await api<{ tools: number; sourceCount: number }>(
-        "mcpCheck",
-      );
+      const value = await api<{
+        version: string;
+        sourceCount: number;
+        activeLibraryCount: number;
+      }>("cliCheck");
       onNotice(
-        `连接正常 · ${value.tools} 个工具 · ${value.sourceCount} 个来源`,
+        `CLI 正常 · v${value.version} · ${value.sourceCount} 个来源 · ${value.activeLibraryCount} 个已启用图库`,
       );
     } catch (error) {
       onError(error);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
+  async function installCli() {
+    setBusy("install");
+    try {
+      const result = await api<{
+        installed: { linkPath: string; inPath: boolean; binDir: string };
+        info: CLIInfo;
+      }>("installCli");
+      setInfo(result.info);
+      onNotice(
+        result.installed.inPath
+          ? `CLI 已安装到 ${result.installed.linkPath}`
+          : `CLI 已软链到 ${result.installed.linkPath}，请将 ${result.installed.binDir} 加入 PATH`,
+      );
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <Modal
       open
@@ -95,11 +120,11 @@ export function MCPSettings({
     >
       <ModalContent className="mcp-dialog">
         <ModalHeader showCloseButton={false}>
-          <ModalTitle>MCP 配置</ModalTitle>
+          <ModalTitle>CLI 与 Skill 配置</ModalTitle>
           <IconButton
             kind="plain"
             size="sm"
-            aria-label="关闭 MCP 配置"
+            aria-label="关闭 CLI 与 Skill 配置"
             onClick={onClose}
           >
             <img src={close} className="mcp-icon" alt="" />
@@ -115,16 +140,32 @@ export function MCPSettings({
         </ModalBody>
         <ModalFooter
           additionItem={
-            <LinkButton
-              color="link"
-              aria-label="检查 MCP 连接"
-              title="检查本地 stdio MCP 连接"
-              aria-busy={busy}
-              disabled={busy}
-              onClick={check}
-            >
-              {busy ? "测试中…" : "测试链接"}
-            </LinkButton>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <LinkButton
+                color="link"
+                aria-label="安装 CLI 到 PATH"
+                title="将内置 desicast 命令软链到 PATH"
+                aria-busy={busy === "install"}
+                disabled={busy !== null}
+                onClick={installCli}
+              >
+                {busy === "install"
+                  ? "安装中…"
+                  : info?.cliInstalled
+                    ? "更新 CLI 软链"
+                    : "安装 CLI 到 PATH"}
+              </LinkButton>
+              <LinkButton
+                color="link"
+                aria-label="检测 CLI 状态"
+                title="按需执行 desicast status 检测命令与图库状态"
+                aria-busy={busy === "check"}
+                disabled={busy !== null}
+                onClick={check}
+              >
+                {busy === "check" ? "检测中…" : "检测 CLI"}
+              </LinkButton>
+            </div>
           }
         >
           <Button kind="tonal" onClick={onClose}>
@@ -142,25 +183,29 @@ export function MCPClientPanel({
   loadError = "",
   onError,
   onNotice,
+  onInstallCli,
+  installingCli = false,
   descriptionPlacement = "beside-tabs",
 }: {
-  info?: MCPInfo;
+  info?: CLIInfo;
   loadError?: string;
   onError: (error: unknown) => void;
   onNotice: (message: string) => void;
+  onInstallCli?: () => void;
+  installingCli?: boolean;
   descriptionPlacement?: "beside-tabs" | "above-tabs";
 }) {
   const [activeClient, setActiveClient] = useState<string>("codex");
   const inSettings = descriptionPlacement === "above-tabs";
   const description = (clientId: string) =>
     clientId === "other"
-      ? "请将下方 JSON 合并到客户端的 MCP 配置中，然后重新连接"
+      ? "按需执行 CLI 检索、预览与导出图标，命令结束即退出，不常驻后台进程"
       : clientId === "claude"
-        ? "请复制下方内容在终端中执行，连接 Claude Code 的 MCP"
-        : "请复制下方内容在终端中执行，连接 Codex 的 MCP";
+        ? "安装零常驻 CLI 与 Skill 入口，在 Claude Code 中按需调用图标库"
+        : "安装零常驻 CLI 与 Codex 插件，在 Codex 中直接检索、预览并导出图标";
   const clientTabs = (
     <TabsPrimitive.List
-      aria-label="MCP 客户端"
+      aria-label="接入方式"
       className="mcp-client-segmented segmented-motion"
     >
       <SegmentedIndicator />
@@ -182,18 +227,26 @@ export function MCPClientPanel({
         <div className="mcp-client-header">
           <div className="mcp-client-context">
             <h2>连接器</h2>
-            <p className="mcp-client-description">
-              {activeClient === "other"
-                ? description(activeClient)
-                : "请复制下方内容在终端中执行，连接 MCP"}
-            </p>
+            <p className="mcp-client-description">{description(activeClient)}</p>
           </div>
+          {onInstallCli && (
+            <Button
+              kind="tonal"
+              size="sm"
+              disabled={installingCli}
+              onClick={onInstallCli}
+            >
+              {installingCli
+                ? "安装中…"
+                : info?.cliInstalled
+                  ? "更新 CLI 软链"
+                  : "安装 CLI 到 PATH"}
+            </Button>
+          )}
           {clientTabs}
         </div>
       ) : (
-        <div className="mcp-dialog-client-header">
-          {clientTabs}
-        </div>
+        <div className="mcp-dialog-client-header">{clientTabs}</div>
       )}
       {clients.map((client) => (
         <TabsPrimitive.Panel
@@ -203,7 +256,11 @@ export function MCPClientPanel({
         >
           <div className="mcp-code">
             <div className="mcp-code-header">
-              <span>{client.id === "other" ? "JSON" : "Bash"}</span>
+              <span>
+                {info?.cliInstalled
+                  ? `Bash · 已检测到 ${info.cliPath}`
+                  : "Bash · 零常驻按需 CLI"}
+              </span>
               <IconButton
                 kind="plain"
                 size="sm"
@@ -212,7 +269,7 @@ export function MCPClientPanel({
                 onClick={async () => {
                   try {
                     await api("copy", info![client.field]);
-                    onNotice("连接配置已复制");
+                    onNotice("接入命令已复制");
                   } catch (error) {
                     onError(error);
                   }

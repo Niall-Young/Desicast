@@ -1,27 +1,36 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { IconService } from "../core/service";
 import { createDefaultSecrets } from "../core/secrets";
 import { defaultDataDir } from "../core/runtime-paths";
+import {
+  inspectCliOnPath,
+  installCliSymlink,
+} from "../core/cli-install";
 import {
   activePublicCollections,
   addPublicLibrary,
   removePublicLibrary,
 } from "../core/library-management";
-import { renderIconContactSheet } from "../core/preview";
 import { exportSchema, searchSchema } from "../core/contracts";
 import type { Icon, SecretStore, Target } from "../core/types";
-import { runMcpServer } from "../mcp/create-server";
 import {
   buildMcpSetup,
   checkCommandVersion,
   installCodexPlugin,
   locateBundledPluginDir,
+  openDesktopApp,
   stageCodexMarketplace,
   writeCodexMcpConfig,
   type McpClientKind,
 } from "./setup";
+import {
+  installSkillStubs,
+  renderDesiCastSkill,
+  type SkillAgentTarget,
+} from "./skill";
 
 export const CLI_VERSION = "0.2.0";
 
@@ -50,6 +59,7 @@ const VALUE_FLAGS = new Set([
   "size",
   "color",
   "out",
+  "html",
   "ids",
   "theme",
   "name",
@@ -65,6 +75,8 @@ const VALUE_FLAGS = new Set([
   "client",
   "command",
   "target-dir",
+  "agent",
+  "idle-timeout",
 ]);
 
 const MULTI_FLAGS = new Set(["dir"]);
@@ -186,29 +198,54 @@ async function readSecretInput(
   return undefined;
 }
 
+function resolveSelfCliExecutable(): string {
+  const packagedBin = "/Applications/DesiCast.app/Contents/Resources/bin/desicast";
+  if (existsSync(packagedBin)) return packagedBin;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(here, "../bin/desicast.mjs"),
+    resolve(here, "../../dist/cli/index.mjs"),
+    resolve(process.cwd(), "dist/cli/index.mjs"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return process.argv[1] ? resolve(process.argv[1]) : resolve(process.cwd(), "dist/cli/index.mjs");
+}
+
 function formatHelp(): string {
   return `DesiCast CLI v${CLI_VERSION}
-公共及团队 SVG 图库命令行与 MCP 服务入口
+零常驻公共及团队 SVG 图库命令行工具（与桌面客户端共享本地图库核心）
 
 用法：
   desicast <command> [options]
 
-核心命令：
-  mcp [--data-dir <dir>]                    启动 stdio MCP 服务（支持 MCP Apps 交互预览）
+核心命令（按需执行完即退出，不常驻后台）：
+  status [--json]                           查看 CLI、本地图库、来源和 Codex 环境状态
+  sources [--json]                          列出公共与团队图标来源（等价于 source list）
   search [query] [options]                  搜索公共与团队图标
-  preview [query] [options]                 渲染编号图标拼图 PNG 以便直接预览
-  get <id> [options]                        获取或导出图标代码与资源文件
+  preview [query] [options]                 生成编号 PNG 拼图（--out）或交互式 HTML 预览（--html）
+  get <id> [options]                        获取或导出 SVG / HTML / React / Vue / SwiftUI 代码与文件
+  sync <sourceId> [--json]                  同步指定团队 Git 仓库（等价于 source sync）
   vision <imagePath> [options]              使用已配置的多模态模型以图搜图
+  open                                      按需唤起 macOS DesiCast 桌面端
 
-图库与配置管理：
+图库与模型管理：
   source list | add | update | sync | remove
   library list | add | remove
   model list | add | select | remove | test
 
-集成与诊断：
-  setup mcp [--client codex|claude|cursor|json] [--write]
-  setup codex [--install] [--target-dir <dir>]
-  doctor [--json]
+Agent Skill 与插件接入（推荐零常驻 CLI + Skill）：
+  skill                                     输出与当前版本严格匹配的 Agent Skill 指南
+  skills get [desicast]                     输出版本匹配的 Skill 文档
+  skills install [--agent codex|claude|all] 安装轻量 Skill 入口到 Codex / Claude Code
+  setup codex [--install] [--target-dir]    安装零常驻 DesiCast Codex 插件
+  install-cli [--dir <dir>]                 将 desicast 软链安装到 PATH（默认 ~/.local/bin）
+  doctor [--json]                           诊断运行环境（status 别名）
+
+可选按需 MCP（非默认，显式按需启用）：
+  mcp [--idle-timeout <sec>] [--data-dir]   启动可选 stdio MCP 服务（含 MCP Apps 预览面板）
+  setup mcp [--client codex|claude|cursor|json] [--idle-timeout <sec>]
 
 全局选项：
   --data-dir <dir>                          指定独立数据目录（默认与桌面端共享）
@@ -255,13 +292,100 @@ export async function runCli(
     return 0;
   }
 
+  if (command === "skill") {
+    const content = renderDesiCastSkill(CLI_VERSION);
+    io.stdout(
+      jsonMode
+        ? JSON.stringify({ name: "desicast", version: CLI_VERSION, content }, null, 2)
+        : content,
+    );
+    return 0;
+  }
+
+  if (command === "skills") {
+    const sub = positionals[1] ?? "get";
+    try {
+      if (sub === "get") {
+        const requested = positionals[2] ?? "desicast";
+        if (requested !== "desicast" && requested !== "desicast-cli") {
+          throw new Error(`未找到技能 ${requested}，可用技能：desicast`);
+        }
+        const content = renderDesiCastSkill(CLI_VERSION);
+        io.stdout(
+          jsonMode
+            ? JSON.stringify({ name: "desicast", version: CLI_VERSION, content }, null, 2)
+            : content,
+        );
+        return 0;
+      }
+      if (sub === "install") {
+        const agent = (stringFlag(flags, "agent") ?? "all") as SkillAgentTarget;
+        if (!["codex", "claude", "all"].includes(agent)) {
+          throw new Error("不支持的 --agent 类型，请使用 codex、claude 或 all");
+        }
+        const installed = await installSkillStubs({
+          agent,
+          homeDir: stringFlag(flags, "target-dir"),
+        });
+        if (jsonMode) {
+          io.stdout(JSON.stringify(installed, null, 2));
+        } else {
+          io.stdout(`已安装 DesiCast Skill 入口：\n  ${installed.installedPaths.join("\n  ")}`);
+        }
+        return 0;
+      }
+      throw new Error("请指定 skills 子命令：get 或 install");
+    } catch (error) {
+      io.stderr(error instanceof Error ? error.message : "技能操作失败");
+      return 1;
+    }
+  }
+
+  if (command === "open") {
+    try {
+      const opened = await openDesktopApp(env);
+      if (jsonMode) io.stdout(JSON.stringify(opened, null, 2));
+      else io.stdout(`已唤起 DesiCast 桌面端 (${opened.target})`);
+      return 0;
+    } catch (error) {
+      io.stderr(error instanceof Error ? error.message : "唤起桌面端失败");
+      return 1;
+    }
+  }
+
+  if (command === "install-cli") {
+    try {
+      const binDir = arrayFlag(flags, "dir")[0];
+      const installed = await installCliSymlink({
+        targetPath: resolveSelfCliExecutable(),
+        binDir,
+        env,
+      });
+      if (jsonMode) {
+        io.stdout(JSON.stringify(installed, null, 2));
+      } else {
+        io.stdout(`已安装 CLI 软链：${installed.linkPath} -> ${installed.targetPath}`);
+        if (!installed.inPath) {
+          io.stdout(`提示：请将 ${installed.binDir} 加入 PATH 后重新打开终端`);
+        }
+      }
+      return 0;
+    } catch (error) {
+      io.stderr(error instanceof Error ? error.message : "安装 CLI 失败");
+      return 1;
+    }
+  }
+
   if (command === "mcp") {
+    const idleTimeoutSeconds = numberFlag(flags, "idle-timeout");
+    const { runMcpServer } = await import("../mcp/create-server");
     await runMcpServer({
       dataDir,
       secrets: io.secrets,
       fetcher: io.fetcher,
       publicApi: io.publicApi,
       version: CLI_VERSION,
+      idleTimeoutSeconds,
     });
     return 0;
   }
@@ -269,6 +393,51 @@ export async function runCli(
   if (command === "setup") {
     const sub = positionals[1];
     try {
+      if (sub === "skill") {
+        const agent = (stringFlag(flags, "agent") ?? "all") as SkillAgentTarget;
+        if (!["codex", "claude", "all"].includes(agent)) {
+          throw new Error("不支持的 --agent 类型，请使用 codex、claude 或 all");
+        }
+        const installed = await installSkillStubs({
+          agent,
+          homeDir: stringFlag(flags, "target-dir"),
+        });
+        if (jsonMode) {
+          io.stdout(JSON.stringify(installed, null, 2));
+        } else {
+          io.stdout(`已安装 DesiCast Skill 入口：\n  ${installed.installedPaths.join("\n  ")}`);
+        }
+        return 0;
+      }
+
+      if (sub === "codex") {
+        const targetDir = stringFlag(flags, "target-dir");
+        if (boolFlag(flags, "install")) {
+          const installed = await installCodexPlugin({ targetDir });
+          if (jsonMode) {
+            io.stdout(JSON.stringify(installed, null, 2));
+          } else {
+            io.stdout(
+              `已安装零常驻 DesiCast Codex 插件\n市场目录：${installed.marketplaceDir}\n插件目录：${installed.pluginDir}`,
+            );
+          }
+          return 0;
+        }
+        const staged = await stageCodexMarketplace({ targetDir });
+        const commands = [
+          `codex plugin marketplace add ${JSON.stringify(staged.marketplaceDir)}`,
+          "codex plugin add desicast@desicast",
+        ];
+        if (jsonMode) {
+          io.stdout(JSON.stringify({ ...staged, installed: false, commands }, null, 2));
+        } else {
+          io.stdout(
+            `已生成零常驻 Codex 插件市场目录：${staged.marketplaceDir}\n\n运行以下命令完成安装（或直接执行 desicast setup codex --install）：\n  ${commands.join("\n  ")}`,
+          );
+        }
+        return 0;
+      }
+
       if (sub === "mcp") {
         const client = (stringFlag(flags, "client") ?? "codex") as McpClientKind;
         if (!["codex", "claude", "cursor", "json"].includes(client)) {
@@ -279,6 +448,7 @@ export async function runCli(
           command: stringFlag(flags, "command"),
           dataDir: explicitDataDir,
           includeDataDirArg: Boolean(explicitDataDir),
+          idleTimeoutSeconds: numberFlag(flags, "idle-timeout"),
         });
         let written = false;
         if (boolFlag(flags, "write")) {
@@ -289,56 +459,22 @@ export async function runCli(
           written = true;
         }
         if (jsonMode) {
-          io.stdout(JSON.stringify({ ...setup, written }, null, 2));
+          io.stdout(JSON.stringify({ ...setup, written, optional: true }, null, 2));
         } else if (client === "codex") {
           if (written) {
-            io.stdout("已将 DesiCast MCP 注册到 Codex");
+            io.stdout("已将可选 DesiCast MCP 注册到 Codex（日常更推荐使用零常驻 CLI + Skill）");
           } else {
-            io.stdout(`快捷命令：\n  ${setup.codexCommand}\n\n或添加到 ~/.codex/config.toml：\n${setup.tomlConfig}`);
+            io.stdout(`可选按需 MCP 配置（日常推荐使用零常驻 desicast setup codex --install）：\n  ${setup.codexCommand}\n\n或添加到 ~/.codex/config.toml：\n${setup.tomlConfig}`);
           }
         } else if (client === "claude") {
-          io.stdout(`快捷命令：\n  ${setup.claudeCommand}\n\n或使用 JSON 配置：\n${setup.jsonConfig}`);
+          io.stdout(`可选 MCP 快捷命令：\n  ${setup.claudeCommand}\n\n或使用 JSON 配置：\n${setup.jsonConfig}`);
         } else {
           io.stdout(setup.jsonConfig);
         }
         return 0;
       }
 
-      if (sub === "codex") {
-        const targetDir = stringFlag(flags, "target-dir");
-        if (boolFlag(flags, "install")) {
-          const installed = await installCodexPlugin({
-            targetDir,
-            dataDir: explicitDataDir,
-          });
-          if (jsonMode) {
-            io.stdout(JSON.stringify(installed, null, 2));
-          } else {
-            io.stdout(
-              `已安装 DesiCast Codex 插件\n市场目录：${installed.marketplaceDir}\n插件目录：${installed.pluginDir}`,
-            );
-          }
-          return 0;
-        }
-        const staged = await stageCodexMarketplace({
-          targetDir,
-          dataDir: explicitDataDir,
-        });
-        const commands = [
-          `codex plugin marketplace add ${JSON.stringify(staged.marketplaceDir)}`,
-          "codex plugin add desicast@desicast",
-        ];
-        if (jsonMode) {
-          io.stdout(JSON.stringify({ ...staged, installed: false, commands }, null, 2));
-        } else {
-          io.stdout(
-            `已生成 Codex 插件市场目录：${staged.marketplaceDir}\n\n运行以下命令完成安装（或直接执行 desicast setup codex --install）：\n  ${commands.join("\n  ")}`,
-          );
-        }
-        return 0;
-      }
-
-      throw new Error("请指定 setup 子命令：mcp 或 codex");
+      throw new Error("请指定 setup 子命令：codex、skill 或 mcp");
     } catch (error) {
       io.stderr(error instanceof Error ? error.message : "配置失败");
       return 1;
@@ -347,20 +483,25 @@ export async function runCli(
 
   const service = createService(dataDir, io);
   try {
-    if (command === "doctor") {
-      const [gitVersion, codexVersion, sources] = await Promise.all([
+    if (command === "status" || command === "doctor") {
+      const [gitVersion, codexVersion, sources, cliPath] = await Promise.all([
         checkCommandVersion("git"),
         checkCommandVersion("codex"),
         service.sources(),
+        inspectCliOnPath(undefined, env),
       ]);
       const pluginDir = locateBundledPluginDir();
       const activeLibraries = activePublicCollections(service.store);
       const report = {
         version: CLI_VERSION,
+        mode: "cli-on-demand",
         node: process.version,
         platform: process.platform,
         dataDir,
         databaseExists: existsSync(join(dataDir, "desicast.sqlite")),
+        cliInstalled: cliPath.installed,
+        cliPath: cliPath.linkPath ?? null,
+        cliInPath: cliPath.inPath,
         git: gitVersion ?? null,
         codex: codexVersion ?? null,
         bundledPluginDir: pluginDir ?? null,
@@ -373,15 +514,46 @@ export async function runCli(
       } else {
         io.stdout(
           [
-            `DesiCast CLI: v${report.version}`,
+            `DesiCast CLI: v${report.version}（按需运行，零后台常驻）`,
             `Node.js: ${report.node} (${report.platform})`,
             `数据目录: ${report.dataDir}`,
+            `CLI 路径: ${report.cliPath ?? "未安装到 PATH（可运行 desicast install-cli）"}`,
             `Git: ${report.git ?? "未检测到"}`,
             `Codex CLI: ${report.codex ?? "未检测到"}`,
             `内置 Codex 插件: ${report.bundledPluginDir ?? "未找到"}`,
             `已启用公共图库: ${report.activePublicLibraries.join(", ") || "无"}`,
             `已配置团队仓库: ${report.teamRepositoryCount}`,
           ].join("\n"),
+        );
+      }
+      return 0;
+    }
+
+    if (command === "sources") {
+      const sources = await service.sources();
+      if (jsonMode) {
+        io.stdout(JSON.stringify(sources, null, 2));
+      } else {
+        for (const source of sources) {
+          const extra =
+            source.kind === "repository"
+              ? `${source.url} (${source.branch ?? "main"}) · ${source.iconCount} 个图标`
+              : `开源图库 · 已缓存 ${source.iconCount} 个图标`;
+          io.stdout(`${source.id}  ${source.name}  ${extra}`);
+        }
+      }
+      return 0;
+    }
+
+    if (command === "sync") {
+      const id = positionals[1];
+      if (!id) throw new Error("请提供要同步的仓库 ID");
+      const synced = await service.sync(id);
+      if (jsonMode) {
+        io.stdout(JSON.stringify(synced, null, 2));
+      } else {
+        io.stdout(
+          `同步完成：${synced.name} (${synced.commit?.slice(0, 7) ?? "-"}) · ${synced.iconCount} 个图标`,
         );
       }
       return 0;
@@ -423,13 +595,15 @@ export async function runCli(
       const rawIds = stringFlag(flags, "ids");
       const query = positionals.slice(1).join(" ");
       const theme = stringFlag(flags, "theme") === "dark" ? "dark" : "light";
+      const htmlPathFlag = stringFlag(flags, "html");
+      const maxLimit = htmlPathFlag ? 48 : 16;
       let icons: Icon[] = [];
       if (rawIds) {
         const ids = rawIds
           .split(",")
           .map((item) => item.trim())
           .filter(Boolean)
-          .slice(0, 16);
+          .slice(0, maxLimit);
         for (const id of ids) {
           const exported = await service.getIcon({ id, target: "svg" });
           icons.push(exported.icon);
@@ -439,21 +613,51 @@ export async function runCli(
           query,
           sourceId: stringFlag(flags, "source"),
           collection: stringFlag(flags, "collection"),
-          limit: Math.min(numberFlag(flags, "limit") ?? 8, 16),
+          limit: Math.min(numberFlag(flags, "limit") ?? (htmlPathFlag ? 16 : 8), maxLimit),
         });
-        icons = found.icons.slice(0, 16);
+        icons = found.icons.slice(0, maxLimit);
       }
       if (!icons.length) throw new Error("未找到可预览的图标");
-      const sheet = await renderIconContactSheet(icons, {
-        theme,
-        title: query ? `DesiCast · ${query}` : "DesiCast 图标预览",
-      });
+
+      const preview = await import("../core/preview");
+      const title = query ? `DesiCast · ${query}` : "DesiCast 图标预览";
+
+      if (htmlPathFlag) {
+        const htmlOut = resolve(htmlPathFlag);
+        const html = preview.renderIconPreviewHtml(icons, {
+          theme,
+          title,
+          fragment: boolFlag(flags, "fragment"),
+        });
+        await mkdir(dirname(htmlOut), { recursive: true });
+        await writeFile(htmlOut, html, "utf8");
+        const output = {
+          format: "html",
+          fragment: boolFlag(flags, "fragment"),
+          path: htmlOut,
+          theme,
+          count: icons.length,
+          icons: icons.map(({ svg, ...meta }, index) => ({
+            index: index + 1,
+            ...meta,
+          })),
+        };
+        if (jsonMode) {
+          io.stdout(JSON.stringify(output, null, 2));
+        } else {
+          io.stdout(`已生成交互式 HTML 预览：${htmlOut}（共 ${icons.length} 个图标）`);
+        }
+        return 0;
+      }
+
+      const sheet = await preview.renderIconContactSheet(icons, { theme, title });
       const outPath = resolve(
         stringFlag(flags, "out") ?? join(process.cwd(), "desicast-preview.png"),
       );
       await mkdir(dirname(outPath), { recursive: true });
       await writeFile(outPath, sheet.buffer);
       const output = {
+        format: "png",
         path: outPath,
         width: sheet.width,
         height: sheet.height,

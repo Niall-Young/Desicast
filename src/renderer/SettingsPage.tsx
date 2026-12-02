@@ -62,6 +62,7 @@ export function SettingsPage({
   const saving = useRef(false);
   const [info, setInfo] = useState<MCPInfo>();
   const [loadError, setLoadError] = useState("");
+  const [installingCli, setInstallingCli] = useState(false);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (initialSection === "general") return;
@@ -111,7 +112,7 @@ export function SettingsPage({
   }, []);
   useEffect(() => {
     let mounted = true;
-    api<MCPInfo>("mcpInfo")
+    api<MCPInfo>("cliInfo")
       .then((value) => {
         if (mounted) setInfo(value);
       })
@@ -314,6 +315,26 @@ export function SettingsPage({
             loadError={loadError}
             onError={onError}
             onNotice={onNotice}
+            installingCli={installingCli}
+            onInstallCli={async () => {
+              setInstallingCli(true);
+              try {
+                const result = await api<{
+                  installed: { linkPath: string; inPath: boolean; binDir: string };
+                  info: MCPInfo;
+                }>("installCli");
+                setInfo(result.info);
+                onNotice(
+                  result.installed.inPath
+                    ? `CLI 已安装到 ${result.installed.linkPath}`
+                    : `CLI 已软链到 ${result.installed.linkPath}，请将 ${result.installed.binDir} 加入 PATH`,
+                );
+              } catch (error) {
+                onError(error);
+              } finally {
+                setInstallingCli(false);
+              }
+            }}
           />
         </section>
         <section id="settings-model">
