@@ -134,18 +134,10 @@
   background: var(--nico-color-surface-raised);
   box-shadow: 0 0 0 1.5px var(--nico-color-background-container);
   flex-shrink: 0;
-  transition: margin-left 160ms var(--panel-ease);
 }
 
 .library-group-logo-item + .library-group-logo-item {
   margin-left: -7px;
-}
-
-.library-group-trigger:hover
-  .library-group-logos[data-visible="true"]
-  .library-group-logo-item
-  + .library-group-logo-item {
-  margin-left: -5px;
 }
 
 .library-group-logo-item .library-mark {
@@ -203,7 +195,6 @@
   .library-group-chevron,
   .library-group-logos,
   .library-group-logos[data-visible="true"],
-  .library-group-logo-item,
   .library-group-panel {
     transition: none;
   }
