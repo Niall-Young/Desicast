@@ -743,6 +743,9 @@ export function App() {
     ? collections.find((item) => item.id === collection)?.changes
     : activeSource?.changes;
   const teams = sources.filter((source) => source.kind === "repository");
+  const hasCustomLibraries = teams.some(
+    (source) => !libraryPreferences[source.id]?.hidden,
+  );
   const availablePublicLibraries = defaultLibraries
     .filter((library) => !libraryPreferences[library.id]?.hidden)
     .map((library) => ({
@@ -1032,6 +1035,20 @@ export function App() {
                 onUnpin={(id) =>
                   saveLibrary(id, { pinned: false }).catch(report)
                 }
+                hasCustomLibraries={hasCustomLibraries}
+                getGroup={(entry) => (entry.library ? "system" : "custom")}
+                renderLogo={(entry) =>
+                  entry.library ? (
+                    <LibraryMark library={entry.library} />
+                  ) : (
+                    <DesignIcon name="book-row" />
+                  )
+                }
+                forceExpanded={Boolean(
+                  libraryFilter.trim() ||
+                    libraryOptions.types.length ||
+                    libraryOptions.statuses.length,
+                )}
                 pinnedLabel="置顶"
                 unpinLabel="取消置顶"
                 emptyLabel="没有符合条件的图标库"

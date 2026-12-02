@@ -31,3 +31,180 @@
 .pinned-library-row:focus-within .library-change-dot {
   visibility: hidden;
 }
+
+.library-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.library-group-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--nico-border-radius-sm);
+  background: transparent;
+  color: var(--nico-color-text-subtlest);
+  font-size: var(--nico-font-size-xs);
+  font-weight: var(--nico-font-weight-medium);
+  line-height: var(--nico-line-height-xs);
+  text-align: left;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.library-group-trigger:hover {
+  background: var(--nico-color-interaction-hover);
+  color: var(--nico-color-text-subtle);
+}
+
+.library-group-trigger:focus-visible {
+  outline: 2px solid var(--nico-color-border-brand);
+  outline-offset: -2px;
+}
+
+.library-group-leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.library-group-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-group-chevron {
+  flex-shrink: 0;
+  color: var(--nico-color-icon-subtlest);
+  transition:
+    transform 180ms var(--panel-ease),
+    color 150ms ease;
+}
+
+.library-group-trigger[data-panel-open] .library-group-chevron {
+  transform: rotate(90deg);
+}
+
+.library-group-trigger:hover .library-group-chevron {
+  color: var(--nico-color-icon-subtle);
+}
+
+.library-group-logos {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(6px) scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--panel-ease),
+    transform 180ms var(--panel-ease),
+    visibility 0s linear 150ms;
+}
+
+.library-group-logos[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0) scale(1);
+  transition:
+    opacity 180ms var(--panel-ease) 40ms,
+    transform 200ms var(--panel-ease) 40ms,
+    visibility 0s linear 0s;
+}
+
+.library-group-logo-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--nico-border-radius-full);
+  border: var(--nico-border-weight-base) solid var(--nico-color-border);
+  background: var(--nico-color-surface-raised);
+  box-shadow: 0 0 0 1.5px var(--nico-color-background-container);
+  flex-shrink: 0;
+  transition: margin-left 160ms var(--panel-ease);
+}
+
+.library-group-logo-item + .library-group-logo-item {
+  margin-left: -7px;
+}
+
+.library-group-trigger:hover
+  .library-group-logos[data-visible="true"]
+  .library-group-logo-item
+  + .library-group-logo-item {
+  margin-left: -5px;
+}
+
+.library-group-logo-item .library-mark {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}
+
+.library-group-logo-item .library-mark img,
+.library-group-logo-item .library-mark-mask,
+.library-group-logo-item .design-icon {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+
+.library-group-logo-overflow {
+  width: auto;
+  min-width: 22px;
+  padding: 0 5px;
+  color: var(--nico-color-text-subtlest);
+  font-size: 10px;
+  font-weight: var(--nico-font-weight-medium);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-group-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition:
+    height 200ms var(--panel-ease),
+    opacity 160ms var(--panel-ease);
+}
+
+.library-group-panel[data-starting-style],
+.library-group-panel[data-ending-style] {
+  height: 0;
+  opacity: 0;
+}
+
+.library-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 6px;
+}
+
+.library-group:last-child .library-group-items {
+  padding-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-group-trigger,
+  .library-group-chevron,
+  .library-group-logos,
+  .library-group-logos[data-visible="true"],
+  .library-group-logo-item,
+  .library-group-panel {
+    transition: none;
+  }
+}

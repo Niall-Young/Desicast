@@ -1,13 +1,63 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Collapsible } from "@base-ui/react/collapsible";
 import { PinFilled } from "@mingcute/react/core-filled";
+import { RightRegular } from "@mingcute/react/core-regular";
 import { IconButton } from "@/components/ui/icon-button";
+import {
+  partitionSidebarLibraries,
+  sliceCollapsedLogos,
+  type SidebarLibraryGroupId,
+} from "./sidebar-library-groups";
 import "./sidebar-library-navigation.css";
+
+const COLLAPSED_STORAGE_KEY = "desicast.sidebar.collapsedGroups";
+
+function readCollapsedGroups(): Record<SidebarLibraryGroupId, boolean> {
+  const initial: Record<SidebarLibraryGroupId, boolean> = {
+    system: false,
+    custom: false,
+  };
+  try {
+    const raw = window.localStorage.getItem(COLLAPSED_STORAGE_KEY);
+    if (!raw) return initial;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return initial;
+    for (const item of parsed as unknown[]) {
+      if (item === "system" || item === "custom") {
+        initial[item] = true;
+      }
+    }
+  } catch {
+    return initial;
+  }
+  return initial;
+}
+
+function writeCollapsedGroups(
+  state: Record<SidebarLibraryGroupId, boolean>,
+): void {
+  try {
+    const collapsedIds = (
+      Object.keys(state) as SidebarLibraryGroupId[]
+    ).filter((id) => state[id]);
+    window.localStorage.setItem(
+      COLLAPSED_STORAGE_KEY,
+      JSON.stringify(collapsedIds),
+    );
+  } catch {
+    // Ignore storage unavailability in restricted environments.
+  }
+}
 
 export function SidebarLibraryNavigation<Entry>({
   entries,
   getId,
   isPinned,
   onUnpin,
+  hasCustomLibraries,
+  getGroup,
+  renderLogo,
+  forceExpanded = false,
   pinnedLabel,
   unpinLabel,
   emptyLabel,
@@ -18,14 +68,47 @@ export function SidebarLibraryNavigation<Entry>({
   getId: (entry: Entry) => string;
   isPinned: (id: string) => boolean;
   onUnpin: (id: string) => void;
+  hasCustomLibraries: boolean;
+  getGroup: (entry: Entry) => SidebarLibraryGroupId;
+  renderLogo: (entry: Entry) => ReactNode;
+  forceExpanded?: boolean;
   pinnedLabel: string;
   unpinLabel: string;
   emptyLabel: string;
   heading: ReactNode;
   children: (entry: Entry) => ReactNode;
 }) {
-  const pinned = entries.filter((entry) => isPinned(getId(entry)));
-  const libraries = entries.filter((entry) => !isPinned(getId(entry)));
+  const [collapsedGroups, setCollapsedGroups] =
+    useState<Record<SidebarLibraryGroupId, boolean>>(readCollapsedGroups);
+  const [searchCollapsed, setSearchCollapsed] = useState<
+    Partial<Record<SidebarLibraryGroupId, boolean>>
+  >({});
+
+  useEffect(() => {
+    if (!forceExpanded) {
+      setSearchCollapsed({});
+    }
+  }, [forceExpanded]);
+
+  const { pinned, unpinned, grouped, groups } = partitionSidebarLibraries({
+    entries,
+    getId,
+    isPinned,
+    getGroup,
+    hasCustomLibraries,
+  });
+
+  function setGroupOpen(id: SidebarLibraryGroupId, nextOpen: boolean) {
+    if (forceExpanded) {
+      setSearchCollapsed((previous) => ({ ...previous, [id]: !nextOpen }));
+      return;
+    }
+    setCollapsedGroups((previous) => {
+      const next = { ...previous, [id]: !nextOpen };
+      writeCollapsedGroups(next);
+      return next;
+    });
+  }
 
   return (
     <div className="sidebar-library-groups">
@@ -58,9 +141,68 @@ export function SidebarLibraryNavigation<Entry>({
       )}
       {heading}
       <div className="library-navigation">
-        {libraries.map((entry) => (
-          <Fragment key={getId(entry)}>{children(entry)}</Fragment>
-        ))}
+        {grouped
+          ? groups.map((group) => {
+              const open = forceExpanded
+                ? !searchCollapsed[group.id]
+                : !collapsedGroups[group.id];
+              const { visible, overflowCount } = sliceCollapsedLogos(
+                group.entries,
+              );
+              return (
+                <Collapsible.Root
+                  key={group.id}
+                  className="library-group"
+                  data-testid={`library-group-${group.id}`}
+                  open={open}
+                  onOpenChange={(nextOpen) => setGroupOpen(group.id, nextOpen)}
+                >
+                  <Collapsible.Trigger
+                    className="library-group-trigger"
+                    data-testid={`library-group-trigger-${group.id}`}
+                  >
+                    <span className="library-group-leading">
+                      <RightRegular
+                        size={14}
+                        className="library-group-chevron"
+                        aria-hidden="true"
+                      />
+                      <span className="library-group-title">{group.label}</span>
+                    </span>
+                    <span
+                      className="library-group-logos"
+                      data-testid={`library-group-logos-${group.id}`}
+                      data-visible={!open ? "true" : undefined}
+                      aria-hidden="true"
+                    >
+                      {visible.map((entry) => (
+                        <span
+                          className="library-group-logo-item"
+                          key={getId(entry)}
+                        >
+                          {renderLogo(entry)}
+                        </span>
+                      ))}
+                      {overflowCount > 0 && (
+                        <span className="library-group-logo-item library-group-logo-overflow">
+                          +{overflowCount}
+                        </span>
+                      )}
+                    </span>
+                  </Collapsible.Trigger>
+                  <Collapsible.Panel className="library-group-panel">
+                    <div className="library-group-items">
+                      {group.entries.map((entry) => (
+                        <Fragment key={getId(entry)}>{children(entry)}</Fragment>
+                      ))}
+                    </div>
+                  </Collapsible.Panel>
+                </Collapsible.Root>
+              );
+            })
+          : unpinned.map((entry) => (
+              <Fragment key={getId(entry)}>{children(entry)}</Fragment>
+            ))}
         {entries.length === 0 && (
           <p className="library-filter-empty">{emptyLabel}</p>
         )}
