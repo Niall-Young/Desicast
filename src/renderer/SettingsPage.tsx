@@ -43,6 +43,7 @@ export function SettingsPage({
   onNotice,
   modelContent,
   libraryContent,
+  initialSection = "general",
 }: {
   settings: Settings;
   onSettings: (settings: Settings) => void;
@@ -51,14 +52,24 @@ export function SettingsPage({
   onNotice: (message: string) => void;
   modelContent: ReactNode;
   libraryContent: ReactNode;
+  initialSection?: string;
 }) {
-  const [active, setActive] = useState("general");
+  const [active, setActive] = useState(initialSection);
   const [pending, setPending] = useState<"appearance" | "menuBar" | null>(null);
   const busy = pending === "appearance";
   const saving = useRef(false);
   const [info, setInfo] = useState<MCPInfo>();
   const [loadError, setLoadError] = useState("");
   const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (initialSection === "general") return;
+    setActive(initialSection);
+    requestAnimationFrame(() => {
+      content.current
+        ?.querySelector(`#settings-${initialSection}`)
+        ?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  }, [initialSection]);
   useEffect(() => {
     const container = content.current;
     if (!container) return;

@@ -1,7 +1,16 @@
 import { flushSync } from "react-dom";
-import { Button as TagButton } from "@base-ui/react/button";
-import imageTagClose from "./design-assets/image-tag/close.svg?url";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
+import {
+  VisualDropOverlay,
+  VisualSearchBar,
+  VisualSearchPopover,
+} from "./VisualSearch";
+import {
+  hasDraggedFiles,
+  shouldClearVisualOnEscape,
+  shouldHandleGlobalImagePaste,
+  validateVisualFile,
+} from "./visual-search";
 import { ModelSettings } from "./ModelSettings";
 import { AddLibraryDialog } from "./AddLibraryDialog";
 import { IconViewSwitch } from "./IconViewSwitch";
@@ -29,11 +38,6 @@ import type {
 import type { ReactElement } from "react";
 import brandLogo from "../../assets/icon.svg";
 import { DesignIcon, LibraryMark, homeLibraries, designNames } from "./design";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from "@/components/ui/popover";
 import { defaultLibraries, changeDescription } from "./libraries";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -46,6 +50,7 @@ import {
   AddRegular,
   CloseRegular,
   Refresh1Regular,
+  PicAIRegular,
   PicRegular,
   LinkRegular,
   CodeRegular,
@@ -206,6 +211,11 @@ export function App() {
   }
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState("general");
+  const openSettings = (section = "general") => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  };
   const [mcpOpen, setMcpOpen] = useState(false);
   const [libraryFilter, setLibraryFilter] = useState("");
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -230,9 +240,20 @@ export function App() {
     [selected, setSelected] = useState<Icon>(),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
+  const globalVisionEnabled = sources.some((source) => source.allowVision);
   const visionEnabled = sourceId
     ? Boolean(sources.find((source) => source.id === sourceId)?.allowVision)
-    : sources.some((source) => source.allowVision);
+    : globalVisionEnabled;
+  const modelReady = Boolean(settings.model.model && settings.model.consent);
+  const canDropOrPasteVision =
+    !settingsOpen &&
+    !mcpOpen &&
+    !globalSearchOpen &&
+    !addLibraryOpen &&
+    !removeLibrary &&
+    !configureLibrary &&
+    ((page === "library" && visionEnabled) ||
+      (page === "home" && globalVisionEnabled));
   const [target, setTarget] = useState<Target>("svg"),
     [exported, setExported] = useState<ExportResult>(),
     [exportPending, setExportPending] = useState(false),
@@ -245,7 +266,12 @@ export function App() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [viewDirection, setViewDirection] = useState<"forward" | "backward">();
   const [reference, setReference] = useState<string>(),
-    [visionResult, setVisionResult] = useState(false);
+    [visionResult, setVisionResult] = useState(false),
+    [visionError, setVisionError] = useState<string>(),
+    [visualPopoverOpen, setVisualPopoverOpen] = useState(false),
+    [pastingClipboard, setPastingClipboard] = useState(false),
+    [draggingFile, setDraggingFile] = useState(false);
+  const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null),
     generation = useRef(0),
     pendingSearchIcon = useRef<Icon | undefined>(undefined),
@@ -354,9 +380,11 @@ export function App() {
     return () => clearTimeout(timer);
   }, [detailOpen]);
   useEffect(() => {
-    if (page !== "library") return;
+    if (page !== "library" || reference) return;
+    let cancelled = false;
     const current = ++generation.current;
     const timer = setTimeout(() => {
+      if (cancelled || current !== generation.current) return;
       setBusy(true);
       setVisionResult(false);
       api<SearchResult>("search", {
@@ -367,7 +395,7 @@ export function App() {
         offset,
       })
         .then((value) => {
-          if (current !== generation.current) return;
+          if (cancelled || current !== generation.current) return;
           const opened = pendingSearchIcon.current;
           pendingSearchIcon.current = undefined;
           if (opened && !value.icons.some((icon) => icon.id === opened.id)) {
@@ -385,17 +413,17 @@ export function App() {
           );
         })
         .catch((err) => {
-          if (current === generation.current) report(err);
+          if (!cancelled && current === generation.current) report(err);
         })
         .finally(() => {
-          if (current === generation.current) setBusy(false);
+          if (!cancelled && current === generation.current) setBusy(false);
         });
     }, 220);
     return () => {
+      cancelled = true;
       clearTimeout(timer);
-      generation.current++;
     };
-  }, [query, sourceId, collection, offset, revision, page]);
+  }, [query, sourceId, collection, offset, revision, page, reference]);
   useEffect(() => {
     let alive = true;
     const switchingIcon =
@@ -433,8 +461,23 @@ export function App() {
       alive = false;
     };
   }, [selected?.id, selected?.svg, target]);
+  function clearVisualSearch(focusSearch = false) {
+    generation.current++;
+    setBusy(false);
+    setVisionResult(false);
+    setVisionError(undefined);
+    setReference(undefined);
+    setVisualPopoverOpen(false);
+    if (focusSearch) searchInput.current?.focus();
+  }
   function chooseSource(id: string) {
     pendingSearchIcon.current = undefined;
+    generation.current++;
+    setBusy(false);
+    setVisionResult(false);
+    setVisionError(undefined);
+    setReference(undefined);
+    setVisualPopoverOpen(false);
     setSourceId(id);
     setCollection("");
     setOffset(0);
@@ -500,37 +543,45 @@ export function App() {
     }
   }
   async function loadFile(file: File) {
-    if (!visionEnabled) return;
-    if (
-      !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-      file.size > 8 * 1024 * 1024
-    ) {
+    const global = page === "home";
+    if (global ? !globalVisionEnabled : !visionEnabled) return;
+    const validationError = validateVisualFile(file);
+    if (validationError) {
       message.add({
-        title: "请选择小于 8 MB 的 PNG、JPEG 或 WebP",
+        title: validationError,
         color: "negative",
       });
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      void searchImage(String(reader.result), page === "home");
+      void searchImage(String(reader.result), global);
     };
-    reader.onerror = () => flash("图片读取失败，请重新选择");
+    reader.onerror = () =>
+      message.add({
+        title: "图片读取失败，请重新选择",
+        color: "negative",
+      });
     reader.readAsDataURL(file);
   }
   async function searchImage(dataUrl: string, global = false) {
-    if (global ? !sources.some((source) => source.allowVision) : !visionEnabled)
+    if (global ? !globalVisionEnabled : !visionEnabled) return;
+    if (!modelReady) {
+      setVisualPopoverOpen(false);
+      openSettings("model");
+      message.add({
+        title: "请先配置视觉模型，再使用以图搜图",
+        color: "information",
+      });
       return;
+    }
     if (global) {
       // Settle navigation before starting the request in its new scope.
       flushSync(() => chooseSource(""));
     }
+    setVisualPopoverOpen(false);
+    setVisionError(undefined);
     setReference(dataUrl);
-    if (!settings.model.model || !settings.model.consent) {
-      setPage("model");
-      flash("请先配置视觉模型并确认图片发送范围");
-      return;
-    }
     const current = ++generation.current;
     setBusy(true);
     try {
@@ -545,11 +596,119 @@ export function App() {
       setDetailOpen(Boolean(value.icons.length));
       setVisionResult(true);
     } catch (err) {
-      if (current === generation.current) report(err);
+      if (current === generation.current) {
+        const reason = err instanceof Error ? err.message : "视觉检索失败";
+        setVisionError(reason);
+        report(err);
+      }
     } finally {
       if (current === generation.current) setBusy(false);
     }
   }
+  async function pasteFromClipboard(silentWhenEmpty = false) {
+    if (pastingClipboard) return;
+    const global = page === "home";
+    if (global ? !globalVisionEnabled : !visionEnabled) return;
+    setPastingClipboard(true);
+    try {
+      const dataUrl = await api<string | null>("clipboardImage");
+      if (!dataUrl) {
+        if (!silentWhenEmpty) {
+          message.add({
+            title: "剪贴板中没有可用图片，可先截图或复制图片后再试",
+            color: "information",
+          });
+        }
+        return;
+      }
+      setVisualPopoverOpen(false);
+      await searchImage(dataUrl, global);
+    } catch (err) {
+      report(err);
+    } finally {
+      setPastingClipboard(false);
+    }
+  }
+  const pasteHandlers = useRef({ loadFile, pasteFromClipboard });
+  pasteHandlers.current = { loadFile, pasteFromClipboard };
+  useEffect(() => {
+    if (!canDropOrPasteVision) return;
+    const handlePaste = (event: ClipboardEvent) => {
+      if (!shouldHandleGlobalImagePaste(event.target, searchInput.current)) {
+        return;
+      }
+      const data = event.clipboardData;
+      const file = data ? clipboardImage(data) : undefined;
+      if (file) {
+        event.preventDefault();
+        setVisualPopoverOpen(false);
+        void pasteHandlers.current.loadFile(file);
+        return;
+      }
+      if (
+        event.target !== searchInput.current &&
+        !data?.getData("text/plain")
+      ) {
+        void pasteHandlers.current.pasteFromClipboard(true);
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [canDropOrPasteVision]);
+  useEffect(() => {
+    const resetDrag = () => {
+      dragDepth.current = 0;
+      setDraggingFile(false);
+    };
+    window.addEventListener("blur", resetDrag);
+    window.addEventListener("dragend", resetDrag);
+    return () => {
+      window.removeEventListener("blur", resetDrag);
+      window.removeEventListener("dragend", resetDrag);
+    };
+  }, []);
+  useEffect(() => {
+    if (page !== "library" || !reference) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const hasOpenOverlay =
+        settingsOpen ||
+        mcpOpen ||
+        globalSearchOpen ||
+        addLibraryOpen ||
+        Boolean(removeLibrary) ||
+        Boolean(configureLibrary) ||
+        visualPopoverOpen ||
+        Boolean(
+          document.querySelector(
+            '[data-slot="popover-content"], [role="dialog"]',
+          ),
+        );
+      if (
+        !shouldClearVisualOnEscape(
+          event.target,
+          searchInput.current,
+          hasOpenOverlay,
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      clearVisualSearch();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    page,
+    reference,
+    settingsOpen,
+    mcpOpen,
+    globalSearchOpen,
+    addLibraryOpen,
+    removeLibrary,
+    configureLibrary,
+    visualPopoverOpen,
+  ]);
   async function copy() {
     if (!exported || exportPending) return;
     try {
@@ -651,10 +810,34 @@ export function App() {
   return (
     <div
       className={`app ${sidebarOpen || settingsOpen ? "" : "sidebar-collapsed"} ${settingsOpen ? "settings-view" : page === "home" ? "home-view" : page === "library" ? "library-view" : ""}`}
-      onDragOver={(event) => event.preventDefault()}
+      onDragEnter={(event) => {
+        if (!canDropOrPasteVision || !hasDraggedFiles(event.dataTransfer)) {
+          return;
+        }
+        event.preventDefault();
+        dragDepth.current++;
+        setDraggingFile(true);
+      }}
+      onDragOver={(event) => {
+        if (!canDropOrPasteVision || !hasDraggedFiles(event.dataTransfer)) {
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={() => {
+        if (dragDepth.current > 0) {
+          dragDepth.current--;
+          if (dragDepth.current === 0) setDraggingFile(false);
+        }
+      }}
       onDrop={(event) => {
         event.preventDefault();
-        if (event.dataTransfer.files[0]) loadFile(event.dataTransfer.files[0]);
+        dragDepth.current = 0;
+        setDraggingFile(false);
+        if (canDropOrPasteVision && event.dataTransfer.files[0]) {
+          void loadFile(event.dataTransfer.files[0]);
+        }
       }}
     >
       <header className="titlebar">
@@ -775,9 +958,13 @@ export function App() {
       </header>
       {settingsOpen ? (
         <SettingsPage
+          initialSection={settingsSection}
           settings={settings}
           onSettings={setSettings}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsSection("general");
+          }}
           onError={report}
           onNotice={flash}
           modelContent={
@@ -955,7 +1142,7 @@ export function App() {
                 <IconButton
                   kind="plain"
                   aria-label="设置"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => openSettings("general")}
                 >
                   <DesignIcon name="settings" />
                 </IconButton>
@@ -972,6 +1159,11 @@ export function App() {
             </div>
           </aside>
           <main className="workspace">
+            {draggingFile && canDropOrPasteVision && (
+              <VisualDropOverlay
+                scopeLabel={page === "home" ? "全部图标" : heading}
+              />
+            )}
             {page === "library" && activeChanges && (
               <LibraryUpdateMessage
                 key={`${collection ? `public:${collection}` : sourceId}:${activeChanges.revision}`}
@@ -1029,45 +1221,8 @@ export function App() {
                     <SearchBox
                       ref={searchInput}
                       wrapperClassName="main-search"
-                      prefix={
-                        visionEnabled && reference ? (
-                          <span className="reference-tag">
-                            <img
-                              className="reference-tag-thumbnail"
-                              src={reference}
-                              alt="图片搜索参考"
-                            />
-                            <TagButton
-                              className="reference-tag-remove"
-                              aria-label="移除参考图"
-                              onClick={() => {
-                                generation.current++;
-                                setBusy(false);
-                                setVisionResult(false);
-                                setReference(undefined);
-                                setRevision((value) => value + 1);
-                                searchInput.current?.focus();
-                              }}
-                            >
-                              <img
-                                src={imageTagClose}
-                                alt=""
-                                width={16}
-                                height={16}
-                              />
-                            </TagButton>
-                          </span>
-                        ) : undefined
-                      }
                       size="md"
                       aria-label="搜索图标"
-                      onPaste={(event) => {
-                        if (!visionEnabled) return;
-                        const file = clipboardImage(event.clipboardData);
-                        if (!file) return;
-                        event.preventDefault();
-                        void loadFile(file);
-                      }}
                       placeholder="搜索图标名称"
                       value={queryInput}
                       onValueChange={setQueryInput}
@@ -1080,6 +1235,11 @@ export function App() {
                           return;
                         }
                         event.preventDefault();
+                        if (reference) {
+                          setVisionResult(false);
+                          setVisionError(undefined);
+                          setReference(undefined);
+                        }
                         setQuery(queryInput.trim());
                         setOffset(0);
                         setRevision((value) => value + 1);
@@ -1088,14 +1248,18 @@ export function App() {
                     <div className="grid-toolbar-actions">
                       <div className="grid-search-actions">
                         {visionEnabled && (
-                          <IconButton
-                            kind="plain"
-                            size="md"
-                            aria-label="以图搜图"
-                            onClick={() => fileInput.current?.click()}
-                          >
-                            <DesignIcon name="image-search" />
-                          </IconButton>
+                          <VisualSearchPopover
+                            open={visualPopoverOpen}
+                            onOpenChange={setVisualPopoverOpen}
+                            active={Boolean(reference)}
+                            modelReady={modelReady}
+                            scopeLabel={heading}
+                            pasting={pastingClipboard}
+                            onPickFile={() => fileInput.current?.click()}
+                            onDropFile={(file) => void loadFile(file)}
+                            onPasteClipboard={() => void pasteFromClipboard()}
+                            onConfigureModel={() => openSettings("model")}
+                          />
                         )}
                         <IconButton
                           kind="plain"
@@ -1127,11 +1291,23 @@ export function App() {
                       hidden
                       onChange={(event) => {
                         if (event.target.files?.[0])
-                          loadFile(event.target.files[0]);
+                          void loadFile(event.target.files[0]);
                         event.target.value = "";
                       }}
                     />
                   </div>
+                  {visionEnabled && reference && (
+                    <VisualSearchBar
+                      reference={reference}
+                      busy={busy}
+                      resultCount={result.icons.length}
+                      scopeLabel={heading}
+                      error={visionError}
+                      onReplace={() => setVisualPopoverOpen(true)}
+                      onRetry={() => void searchImage(reference)}
+                      onClear={() => clearVisualSearch(true)}
+                    />
+                  )}
                   {result.warning && (
                     <div className="inline-warning" role="status">
                       {result.warning}
@@ -1194,25 +1370,50 @@ export function App() {
                       ) : iconsLoading ? null : (
                         <div className="empty-state">
                           <Glyph>
-                            <SearchRegular />
+                            {visionResult ? (
+                              <PicAIRegular />
+                            ) : (
+                              <SearchRegular />
+                            )}
                           </Glyph>
                           <h2>
-                            {activeSource?.kind === "repository"
-                              ? "这个仓库还没有匹配的图标"
-                              : "没有找到图标"}
+                            {visionResult
+                              ? "没有找到相似的图标"
+                              : activeSource?.kind === "repository"
+                                ? "这个仓库还没有匹配的图标"
+                                : "没有找到图标"}
                           </h2>
                           <p>
-                            {activeSource?.kind === "repository"
-                              ? "同步仓库或试试其他关键词"
-                              : "试试英文关键词，或检查网络连接"}
+                            {visionResult
+                              ? "可更换更清晰的参考图，或清除后改用关键词搜索"
+                              : activeSource?.kind === "repository"
+                                ? "同步仓库或试试其他关键词"
+                                : "试试英文关键词，或检查网络连接"}
                           </p>
-                          {activeSource?.kind === "repository" && (
-                            <Button
-                              kind="ghost"
-                              onClick={() => sync(activeSource)}
-                            >
-                              同步仓库
-                            </Button>
+                          {visionResult ? (
+                            <div className="empty-state-actions">
+                              <Button
+                                kind="tonal"
+                                onClick={() => setVisualPopoverOpen(true)}
+                              >
+                                更换图片
+                              </Button>
+                              <Button
+                                kind="plain"
+                                onClick={() => clearVisualSearch(true)}
+                              >
+                                清除视觉搜索
+                              </Button>
+                            </div>
+                          ) : (
+                            activeSource?.kind === "repository" && (
+                              <Button
+                                kind="ghost"
+                                onClick={() => sync(activeSource)}
+                              >
+                                同步仓库
+                              </Button>
+                            )
                           )}
                         </div>
                       )}
@@ -1221,18 +1422,14 @@ export function App() {
                   </div>
                   <footer
                     className="grid-footer"
-                    hidden={result.total <= 48 && !visionResult}
+                    hidden={result.total <= 48 || visionResult}
                   >
-                    <span>
-                      {visionResult
-                        ? "视觉匹配结果"
-                        : `${result.total.toLocaleString()} 个图标`}
-                    </span>
+                    <span>{`${result.total.toLocaleString()} 个图标`}</span>
                     <Pagination
                       size="sm"
                       count={Math.ceil(result.total / 48)}
                       page={Math.floor(offset / 48) + 1}
-                      disabled={iconsLoading || visionResult}
+                      disabled={iconsLoading}
                       onPageChange={(value) => setOffset((value - 1) * 48)}
                     />
                   </footer>
@@ -1294,6 +1491,14 @@ export function App() {
                                 : "查看来源"}
                             </LinkButton>
                           </div>
+                          {selected.reason && (
+                            <div className="identity-row identity-row-reason">
+                              <span>匹配</span>
+                              <p className="identity-reason">
+                                {selected.reason}
+                              </p>
+                            </div>
+                          )}
                         </div>
                         <div className="export-section">
                           <Segmented
