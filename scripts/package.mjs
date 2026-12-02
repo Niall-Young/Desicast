@@ -17,6 +17,8 @@ export function createPackageConfig(env = process.env) {
       ? { identity: null }
       : {
           gatekeeperAssess: false,
+          // Electron locale data is sealed by the enclosing framework signature.
+          signIgnore: ["/Resources/[^/]+\\.lproj/locale\\.pak$"],
           entitlements: "build/entitlements.mac.plist",
           entitlementsInherit: "build/entitlements.mac.plist",
         }),
