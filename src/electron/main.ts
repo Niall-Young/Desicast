@@ -108,8 +108,11 @@ async function cliInfo() {
     "# 1. 将 DesiCast CLI 软链到 PATH（已安装可跳过）",
     `${cliInvoke} install-cli`,
     "",
-    "# 2. 安装零常驻 Codex 插件（CLI + Skill，不常驻后台 MCP）",
-    "desicast setup codex --install",
+    "# 2. 安装版本自匹配的 Codex Skill 入口（按需调用 CLI，不常驻后台）",
+    "desicast skills install --agent codex",
+    "",
+    "# 可选：如需完整 Codex 插件，可从 Release 下载独立插件包后执行",
+    "# codex plugin marketplace add <解压后的插件目录> && codex plugin add desicast@desicast",
   ].join("\n");
   const claudeCommand = [
     "# 1. 将 DesiCast CLI 软链到 PATH（已安装可跳过）",

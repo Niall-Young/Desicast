@@ -164,7 +164,7 @@ test("Desktop uses Gendesign, searches team icons, copies each target, and conne
     page.getByRole("tab", { name: "Codex", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   for (const [label, tab, expected] of [
-    ["复制 Codex 接入命令", "Codex", "desicast setup codex --install"],
+    ["复制 Codex 接入命令", "Codex", "desicast skills install --agent codex"],
     ["复制 Claude Code 接入命令", "Claude Code", "desicast skills install --agent claude"],
   ]) {
     await page.getByRole("tab", { name: tab, exact: true }).click();

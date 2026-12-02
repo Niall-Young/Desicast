@@ -37,6 +37,7 @@ test("Codex plugin is zero-resident (CLI + Skill only, no always-on .mcp.json) a
   assert.equal("react" in cliDeps, false);
   assert.equal("@playwright/test" in cliDeps, false);
   assert.equal(cliPkg.bin.desicast, "./bin/desicast.mjs");
+  assert.equal(cliPkg.files.includes("plugin/"), false);
 
   // Zero-resident constraint: Codex plugin must NOT mount a resident stdio MCP server by default
   assert.equal(portableManifest.mcpServers, undefined);

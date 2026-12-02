@@ -6,7 +6,7 @@
 
 ## 中文
 
-DesiCast 零常驻命令行、Agent Skill 与 Codex 插件分发包，无需安装 Electron 桌面客户端，也无需常驻本地 MCP 进程，即可通过 npm / pnpm 安装并在终端、Codex 或 Claude Code 中按需检索、预览、管理与导出公共及团队 SVG 图标。
+DesiCast 零常驻独立命令行分发包（仅包含 CLI、版本自匹配 Skill 命令与可选按需 MCP 服务，不包含 Electron 桌面客户端，也不内置 Codex 插件包），可通过 npm / pnpm 安装并在终端、Codex 或 Claude Code 中按需检索、预览、管理与导出公共及团队 SVG 图标。如需独立 Codex 插件，请下载 Release 中的 `desicast-plugin-<version>.zip`。
 
 ### 安装
 
@@ -39,8 +39,8 @@ desicast get public:lucide:search --target react
 desicast skill
 desicast skills install --agent all
 
-# 安装零常驻 DesiCast Codex 插件（CLI + Skill，不挂载常驻 MCP）
-desicast setup codex --install
+# 若已下载独立插件包（desicast-plugin-<version>.zip），也可通过 CLI 协助安装
+desicast setup codex --plugin-dir ./desicast-plugin-<version> --install
 
 # 显式按需启用可选 MCP 服务（含 MCP Apps 面板，支持空闲自动退出）
 desicast mcp --idle-timeout 300
@@ -50,7 +50,7 @@ desicast mcp --idle-timeout 300
 
 ## English
 
-Zero-resident CLI, version-matched Agent Skill, and Codex plugin package for DesiCast. Install with npm or pnpm without Electron and without keeping a background MCP daemon alive—search, visually preview, manage, and export public and team SVG icons on demand from your terminal, Codex, or Claude Code.
+Zero-resident standalone CLI package for DesiCast (includes the `desicast` CLI, version-matched `desicast skill` commands, and optional on-demand MCP server—without Electron and without bundling the standalone Codex plugin). Install with npm or pnpm to search, visually preview, manage, and export public and team SVG icons on demand from your terminal, Codex, or Claude Code. For the standalone Codex plugin, download `desicast-plugin-<version>.zip` from GitHub Releases.
 
 ### Installation
 
@@ -83,8 +83,8 @@ desicast get public:lucide:search --target react
 desicast skill
 desicast skills install --agent all
 
-# Install the zero-resident DesiCast Codex plugin (CLI + Skill, no resident MCP)
-desicast setup codex --install
+# Optional: install from an extracted standalone plugin archive (desicast-plugin-<version>.zip)
+desicast setup codex --plugin-dir ./desicast-plugin-<version> --install
 
 # Optional explicit MCP server with idle auto-exit (opt-in only)
 desicast mcp --idle-timeout 300

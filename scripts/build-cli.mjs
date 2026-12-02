@@ -1,6 +1,5 @@
 import { build } from "esbuild";
-import { chmod, copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { chmod, copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -15,7 +14,6 @@ export async function buildCliArtifacts() {
   const pkgRoot = resolve(rootDir, "packages/cli");
   const pkgDist = resolve(pkgRoot, "dist");
   const pkgPlugin = resolve(pkgRoot, "plugin");
-  const sourcePlugin = resolve(rootDir, "plugins/desicast");
 
   await mkdir(dirname(distCli), { recursive: true });
   await mkdir(dirname(distMcp), { recursive: true });
@@ -52,11 +50,8 @@ export async function buildCliArtifacts() {
   await chmod(resolve(pkgDist, "cli.mjs"), 0o755);
   await copyFile(distMcp, resolve(pkgDist, "mcp.mjs"));
   await copyFile(resolve(rootDir, "LICENSE"), resolve(pkgRoot, "LICENSE"));
-
-  if (existsSync(sourcePlugin)) {
-    await rm(pkgPlugin, { recursive: true, force: true });
-    await cp(sourcePlugin, pkgPlugin, { recursive: true });
-  }
+  // CLI-only package must not bundle the standalone Codex plugin directory.
+  await rm(pkgPlugin, { recursive: true, force: true });
 
   const rootPkg = JSON.parse(
     await readFile(resolve(rootDir, "package.json"), "utf8"),

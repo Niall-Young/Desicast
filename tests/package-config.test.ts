@@ -65,7 +65,7 @@ test("macOS entitlements plist is valid and declares required Electron Hardened 
   }
 });
 
-test("macOS package config bundles Orca-style CLI launcher, legacy MCP shim, and Codex plugin", async () => {
+test("macOS package config bundles CLI launcher and legacy MCP shim without the standalone plugin", async () => {
   const { createPackageConfig, createCliLauncherScript } =
     await loadPackageScript();
   const config = createPackageConfig({});
@@ -73,7 +73,6 @@ test("macOS package config bundles Orca-style CLI launcher, legacy MCP shim, and
   assert.deepEqual(config.extraResources, [
     { from: ".work/bin/desicast", to: "bin/desicast" },
     { from: ".work/desicast-mcp", to: "desicast-mcp" },
-    { from: "plugins/desicast", to: "plugin" },
   ]);
 
   const launcher = createCliLauncherScript();

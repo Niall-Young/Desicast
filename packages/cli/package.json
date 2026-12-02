@@ -2,7 +2,7 @@
   "name": "desicast",
   "version": "0.3.0",
   "license": "MIT",
-  "description": "Standalone CLI, MCP server, and Codex plugin for DesiCast public and team SVG icon libraries",
+  "description": "Standalone zero-resident CLI and optional MCP server for DesiCast public and team SVG icon libraries",
   "author": "Niall Young",
   "type": "module",
   "bin": {
@@ -12,7 +12,6 @@
   "files": [
     "bin/",
     "dist/",
-    "plugin/",
     "README.md",
     "LICENSE"
   ],

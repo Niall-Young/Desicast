@@ -109,20 +109,30 @@ export async function writeCodexMcpConfig(setup: McpSetupInfo) {
   }
 }
 
+function hasPluginManifest(dir: string): boolean {
+  return (
+    existsSync(join(dir, "plugin.json")) ||
+    existsSync(join(dir, ".codex-plugin", "plugin.json"))
+  );
+}
+
+export function resolvePluginSourceDir(pluginDir: string): string | undefined {
+  const resolved = resolve(pluginDir);
+  if (hasPluginManifest(resolved)) return resolved;
+  const nested = join(resolved, "plugins", "desicast");
+  if (hasPluginManifest(nested)) return nested;
+  return undefined;
+}
+
 export function locateBundledPluginDir(fromUrl = import.meta.url): string | undefined {
   const here = dirname(fileURLToPath(fromUrl));
   const candidates = [
-    resolve(here, "../plugin"),
-    resolve(here, "../../plugin"),
     resolve(here, "../../plugins/desicast"),
     resolve(here, "../../../plugins/desicast"),
     resolve(process.cwd(), "plugins/desicast"),
   ];
   for (const candidate of candidates) {
-    if (
-      existsSync(join(candidate, "plugin.json")) ||
-      existsSync(join(candidate, ".codex-plugin", "plugin.json"))
-    ) {
+    if (hasPluginManifest(candidate)) {
       return candidate;
     }
   }
@@ -133,9 +143,18 @@ export async function stageCodexMarketplace(options: {
   sourcePluginDir?: string;
   targetDir?: string;
 } = {}): Promise<{ marketplaceDir: string; pluginDir: string }> {
-  const sourcePluginDir = options.sourcePluginDir ?? locateBundledPluginDir();
+  const sourcePluginDir = options.sourcePluginDir
+    ? resolvePluginSourceDir(options.sourcePluginDir)
+    : locateBundledPluginDir();
   if (!sourcePluginDir) {
-    throw new Error("未找到内置的 DesiCast Codex 插件目录");
+    if (options.sourcePluginDir) {
+      throw new Error(
+        `指定的插件目录无效：${resolve(options.sourcePluginDir)}（未找到 plugin.json 或 plugins/desicast）`,
+      );
+    }
+    throw new Error(
+      "未找到本地 DesiCast 插件目录。独立 CLI 与客户端包默认不含插件，请从 Release 下载独立插件包（desicast-plugin-*.zip）解压后传入 --plugin-dir <路径>，或直接运行 desicast skills install --agent codex",
+    );
   }
   const marketplaceDir = resolve(
     options.targetDir ?? join(homedir(), ".desicast", "codex-marketplace"),

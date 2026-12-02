@@ -239,7 +239,8 @@ Agent Skill 与插件接入（推荐零常驻 CLI + Skill）：
   skill                                     输出与当前版本严格匹配的 Agent Skill 指南
   skills get [desicast]                     输出版本匹配的 Skill 文档
   skills install [--agent codex|claude|all] 安装轻量 Skill 入口到 Codex / Claude Code
-  setup codex [--install] [--target-dir]    安装零常驻 DesiCast Codex 插件
+  setup codex [--plugin-dir <dir>] [--install] [--target-dir <dir>]
+                                            从独立插件包或本地源码安装零常驻 Codex 插件
   install-cli [--dir <dir>]                 将 desicast 软链安装到 PATH（默认 ~/.local/bin）
   doctor [--json]                           诊断运行环境（status 别名）
 
@@ -412,8 +413,12 @@ export async function runCli(
 
       if (sub === "codex") {
         const targetDir = stringFlag(flags, "target-dir");
+        const sourcePluginDir = stringFlag(flags, "plugin-dir");
         if (boolFlag(flags, "install")) {
-          const installed = await installCodexPlugin({ targetDir });
+          const installed = await installCodexPlugin({
+            sourcePluginDir,
+            targetDir,
+          });
           if (jsonMode) {
             io.stdout(JSON.stringify(installed, null, 2));
           } else {
@@ -423,7 +428,10 @@ export async function runCli(
           }
           return 0;
         }
-        const staged = await stageCodexMarketplace({ targetDir });
+        const staged = await stageCodexMarketplace({
+          sourcePluginDir,
+          targetDir,
+        });
         const commands = [
           `codex plugin marketplace add ${JSON.stringify(staged.marketplaceDir)}`,
           "codex plugin add desicast@desicast",
@@ -432,7 +440,7 @@ export async function runCli(
           io.stdout(JSON.stringify({ ...staged, installed: false, commands }, null, 2));
         } else {
           io.stdout(
-            `已生成零常驻 Codex 插件市场目录：${staged.marketplaceDir}\n\n运行以下命令完成安装（或直接执行 desicast setup codex --install）：\n  ${commands.join("\n  ")}`,
+            `已生成零常驻 Codex 插件市场目录：${staged.marketplaceDir}\n\n运行以下命令完成安装（或追加 --install 自动安装）：\n  ${commands.join("\n  ")}`,
           );
         }
         return 0;
@@ -520,7 +528,7 @@ export async function runCli(
             `CLI 路径: ${report.cliPath ?? "未安装到 PATH（可运行 desicast install-cli）"}`,
             `Git: ${report.git ?? "未检测到"}`,
             `Codex CLI: ${report.codex ?? "未检测到"}`,
-            `内置 Codex 插件: ${report.bundledPluginDir ?? "未找到"}`,
+            `本地 Codex 插件: ${report.bundledPluginDir ?? "未内置（可下载独立插件包或运行 desicast skills install）"}`,
             `已启用公共图库: ${report.activePublicLibraries.join(", ") || "无"}`,
             `已配置团队仓库: ${report.teamRepositoryCount}`,
           ].join("\n"),

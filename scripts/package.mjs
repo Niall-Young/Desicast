@@ -85,7 +85,6 @@ export function createPackageConfig(env = process.env) {
     extraResources: [
       { from: ".work/bin/desicast", to: "bin/desicast" },
       { from: ".work/desicast-mcp", to: "desicast-mcp" },
-      { from: "plugins/desicast", to: "plugin" },
     ],
     asarUnpack: ["node_modules/sharp/**/*", "node_modules/@img/**/*"],
     npmRebuild: false,
@@ -95,7 +94,7 @@ export function createPackageConfig(env = process.env) {
   };
 }
 
-async function runPackage() {
+export async function runPackage() {
   await mkdir(".work/bin", { recursive: true });
   await writeFile(".work/bin/desicast", createCliLauncherScript());
   await chmod(".work/bin/desicast", 0o755);

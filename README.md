@@ -156,10 +156,14 @@ npm run build        # 构建共享核心、CLI、MCP、主进程与渲染器
 npm run build:cli    # 仅构建独立 CLI / MCP 产物并同步 packages/cli
 npm run cli:dev      # 使用 tsx 直接运行 CLI
 npm run test:ui      # Playwright 桌面 UI 自动化测试，仅在明确要求时运行
-npm run package      # 生成 macOS DMG / ZIP 安装包（附带 bin/desicast 与 Codex 插件）
+npm run package         # 生成 CLI + macOS 客户端 DMG / ZIP 安装包（附带 bin/desicast）
+npm run package:cli     # 仅打包独立 CLI 包（release/desicast-cli-<version>.tgz，不含插件）
+npm run package:plugin  # 仅打包独立插件包（release/desicast-plugin-<version>.zip，含 Codex 插件与 Skill）
+npm run package:desktop # 仅打包 CLI + macOS 客户端 DMG / ZIP
+npm run package:release # 一次性生成全部三种发布包并写入 release/SHA256SUMS.txt
 ```
 
-日常由用户自行验证桌面交互和视觉效果。AI 不自动运行 `test:ui` 或打开应用做验证；这套 Playwright 测试会启动真实 Electron 窗口并模拟交互，只有用户明确要求时才运行，且需先执行 `npm run build`。打包和本地安装也需用户明确要求。打包与桌面自动化测试需按顺序运行。安装包输出到 `release/`，包含当前机器架构的 `.app`、ZIP 和 DMG；当前已通过 Apple Silicon 构建验证。默认使用本机钥匙串中的 Apple Developer ID 证书（或 `CSC_NAME` / `CSC_LINK`）并启用 Hardened Runtime 与 `build/entitlements.mac.plist` 进行签名，配置 `APPLE_KEYCHAIN_PROFILE` 或 App Store Connect API 环境变量时自动执行 Apple 公证（设置 `DESICAST_NOTARIZE=0` 可跳过公证，设置 `DESICAST_UNSIGNED=1` 或 `CSC_IDENTITY_AUTO_DISCOVERY=false` 可生成未签名本地包）；不自动对外发布。
+日常由用户自行验证桌面交互和视觉效果。AI 不自动运行 `test:ui` 或打开应用做验证；这套 Playwright 测试会启动真实 Electron 窗口并模拟交互，只有用户明确要求时才运行，且需先执行 `npm run build`。打包和本地安装也需用户明确要求。打包与桌面自动化测试需按顺序运行。发布产物输出到 `release/`，按严格边界拆分为三种分发包并生成 `SHA256SUMS.txt`：仅 CLI（`desicast-cli-<version>.tgz`，纯 npm/pnpm 包，不含桌面端与插件）、仅插件（`desicast-plugin-<version>.zip`，含 `.agents/plugins/marketplace.json`、Codex 插件清单与 `SKILL.md`）、以及 CLI + macOS 客户端（当前机器架构的 `.app`、ZIP 和 DMG，内置 `bin/desicast`，当前已通过 Apple Silicon 构建验证）。macOS 打包默认使用本机钥匙串中的 Apple Developer ID 证书（或 `CSC_NAME` / `CSC_LINK`）并启用 Hardened Runtime 与 `build/entitlements.mac.plist` 进行签名，配置 `APPLE_KEYCHAIN_PROFILE` 或 App Store Connect API 环境变量时自动执行 Apple 公证（设置 `DESICAST_NOTARIZE=0` 可跳过公证，设置 `DESICAST_UNSIGNED=1` 或 `CSC_IDENTITY_AUTO_DISCOVERY=false` 可生成未签名本地包）；不自动对外发布。
 
 已验证矩阵：真实 Iconify 搜索、公开 Lucide 仓库同步、私有 GitHub 仓库同步、Keychain 读写、HTTPS 凭据与增改删同步、Electron 明暗主题及复制流程、HTML／React／Vue 实际渲染、独立 MCP 协议和 Codex 实际检索／Vue 获取。
 
@@ -205,11 +209,15 @@ desicast open                                            # 显式按需唤起 ma
 
 #### 2. 安装零常驻 Codex 插件（在 Codex 内直接预览与操作）
 
-可通过 CLI 一键安装，或在仓库根目录直接通过 Codex 插件市场安装：
+可下载 Release 中的独立插件包（`desicast-plugin-<version>.zip`）安装，或在仓库根目录直接作为 Codex 插件市场添加：
 
 ```sh
-# 方式一：通过 CLI 安装（适用于 npm / pnpm 或 DesiCast.app）
-desicast setup codex --install
+# 方式一：从 Release 独立插件包安装（推荐）
+unzip desicast-plugin-<version>.zip
+codex plugin marketplace add ./desicast-plugin-<version>
+codex plugin add desicast@desicast
+# 或通过已安装的 CLI 协助安装：
+desicast setup codex --plugin-dir ./desicast-plugin-<version> --install
 
 # 方式二：直接从本仓库作为本地/Git 市场安装
 codex plugin marketplace add .
@@ -385,10 +393,14 @@ npm run build        # Build core, CLI, MCP, Electron main, and renderer bundles
 npm run build:cli    # Rebuild only standalone CLI / MCP bundles and packages/cli artifacts
 npm run cli:dev      # Run the CLI directly with tsx
 npm run test:ui      # Playwright desktop UI automation tests, only on explicit request
-npm run package      # Create local macOS DMG and ZIP packages (bundling bin/desicast and Codex plugin)
+npm run package         # Create CLI + macOS desktop DMG and ZIP packages (bundling bin/desicast)
+npm run package:cli     # Package CLI-only tarball (release/desicast-cli-<version>.tgz, without plugin)
+npm run package:plugin  # Package Plugin-only ZIP (release/desicast-plugin-<version>.zip, Codex plugin + Skill)
+npm run package:desktop # Package CLI + macOS desktop DMG and ZIP
+npm run package:release # Package all three release variants and write release/SHA256SUMS.txt
 ```
 
-The user verifies desktop interactions and visual results during routine work. AI agents must not automatically run `test:ui` or launch the app for verification. These Playwright tests launch real Electron windows and simulate interactions; run them only on explicit request, after `npm run build`. Packaging and local installation also require an explicit request. Run packaging and desktop automation sequentially. Packaged artifacts are saved to `release/`, containing `.app`, ZIP, and DMG bundles for the host architecture (verified on Apple Silicon). By default, packaging signs with the local Keychain's Apple Developer ID certificate (or `CSC_NAME` / `CSC_LINK`) using Hardened Runtime and `build/entitlements.mac.plist`, and runs Apple notarization when `APPLE_KEYCHAIN_PROFILE` or App Store Connect API environment variables are provided (set `DESICAST_NOTARIZE=0` to skip notarization, or `DESICAST_UNSIGNED=1` / `CSC_IDENTITY_AUTO_DISCOVERY=false` for an unsigned local build). Releases are never published automatically.
+The user verifies desktop interactions and visual results during routine work. AI agents must not automatically run `test:ui` or launch the app for verification. These Playwright tests launch real Electron windows and simulate interactions; run them only on explicit request, after `npm run build`. Packaging and local installation also require an explicit request. Run packaging and desktop automation sequentially. Release artifacts are saved to `release/` as three strictly separated distributions plus `SHA256SUMS.txt`: CLI-only (`desicast-cli-<version>.tgz`, standalone npm/pnpm package without Electron or the plugin), Plugin-only (`desicast-plugin-<version>.zip`, containing `.agents/plugins/marketplace.json`, Codex plugin manifests, and `SKILL.md`), and CLI + macOS Desktop (`.app`, ZIP, and DMG for the host architecture bundling `bin/desicast`, verified on Apple Silicon). By default, macOS packaging signs with the local Keychain's Apple Developer ID certificate (or `CSC_NAME` / `CSC_LINK`) using Hardened Runtime and `build/entitlements.mac.plist`, and runs Apple notarization when `APPLE_KEYCHAIN_PROFILE` or App Store Connect API environment variables are provided (set `DESICAST_NOTARIZE=0` to skip notarization, or `DESICAST_UNSIGNED=1` / `CSC_IDENTITY_AUTO_DISCOVERY=false` for an unsigned local build). Releases are never published automatically.
 
 Verified matrix: live Iconify search, public Lucide repository synchronization, private GitHub synchronization, Keychain storage round-trips, HTTPS credentials with CRUD sync, Electron light/dark themes, clipboard copy workflows, real HTML/React/Vue DOM rendering, standalone MCP protocol, and Codex retrieval of Vue components.
 
@@ -434,11 +446,15 @@ desicast open                                            # Explicitly open the m
 
 #### 2. Install the Zero-Resident Codex Plugin (Preview & Operate Directly in Codex)
 
-Install via the CLI or directly from this repository as a Codex marketplace:
+Install from the standalone plugin archive (`desicast-plugin-<version>.zip`) in GitHub Releases, or add this repository directly as a Codex marketplace:
 
 ```sh
-# Option 1: Install via CLI (works with npm / pnpm or DesiCast.app)
-desicast setup codex --install
+# Option 1: Install from the standalone Release plugin archive (recommended)
+unzip desicast-plugin-<version>.zip
+codex plugin marketplace add ./desicast-plugin-<version>
+codex plugin add desicast@desicast
+# Or via the installed CLI:
+desicast setup codex --plugin-dir ./desicast-plugin-<version> --install
 
 # Option 2: Add this repository directly as a Codex plugin marketplace
 codex plugin marketplace add .

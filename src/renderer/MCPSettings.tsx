@@ -202,7 +202,7 @@ export function MCPClientPanel({
       ? "按需执行 CLI 检索、预览与导出图标，命令结束即退出，不常驻后台进程"
       : clientId === "claude"
         ? "安装零常驻 CLI 与 Skill 入口，在 Claude Code 中按需调用图标库"
-        : "安装零常驻 CLI 与 Codex 插件，在 Codex 中直接检索、预览并导出图标";
+        : "安装零常驻 CLI 与 Skill 入口，在 Codex 中直接检索、预览并导出图标";
   const clientTabs = (
     <TabsPrimitive.List
       aria-label="接入方式"
