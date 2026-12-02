@@ -191,8 +191,8 @@ async function call(method: string, input: unknown) {
       try {
         // Confirm the native item exists before persisting an enabled preference
         updateMenuBar({
+          ...previous,
           ...value.settings,
-          language: value.settings.language ?? previous.language,
           showInMenuBar: value.settings.showInMenuBar ?? previous.showInMenuBar,
         });
         saved = await service.saveSettings(value.settings, value.apiKey);
