@@ -349,7 +349,7 @@ async function call(method: string, input: unknown) {
         activePublicLibraries?: string[];
       };
       return {
-        version: report.version ?? "0.2.0",
+        version: report.version ?? "0.3.0",
         sourceCount: report.sourceCount ?? 0,
         activeLibraryCount: report.activePublicLibraries?.length ?? 0,
       };

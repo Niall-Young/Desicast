@@ -959,7 +959,7 @@ export function renderMcpAppHtml(): string {
   applyTheme();
   sendRequest("ui/initialize", {
     protocolVersion: "2026-01-26",
-    appInfo: { name: "DesiCast", version: "0.2.0" },
+    appInfo: { name: "DesiCast", version: "0.3.0" },
     appCapabilities: {},
   })
     .then((result) => {

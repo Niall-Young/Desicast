@@ -1,6 +1,6 @@
 {
   "name": "desicast",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-resident CLI and Skill plugin to search, visually preview, manage, and export public and team SVG icons directly in Codex without opening the desktop app.",
   "author": {
     "name": "Niall Young"

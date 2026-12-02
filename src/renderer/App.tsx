@@ -1740,7 +1740,7 @@ export function App() {
                       />
                     </Field>
                     <div className="settings-note">
-                      DesiCast 0.2.0 · 本地图库与零常驻 CLI
+                      DesiCast 0.3.0 · 本地图库与零常驻 CLI
                       <br />
                       图标本身保留来源的视觉风格
                     </div>
