@@ -1305,7 +1305,14 @@ export function App() {
                       resultCount={result.icons.length}
                       scopeLabel={heading}
                       error={visionError}
-                      onReplace={() => setVisualPopoverOpen(true)}
+                      replaceOpen={visualPopoverOpen}
+                      onReplaceOpenChange={setVisualPopoverOpen}
+                      modelReady={modelReady}
+                      pasting={pastingClipboard}
+                      onPickFile={() => fileInput.current?.click()}
+                      onDropFile={(file) => void loadFile(file)}
+                      onPasteClipboard={() => void pasteFromClipboard()}
+                      onConfigureModel={() => openSettings("model")}
                       onRetry={() => void searchImage(reference)}
                       onClear={() => clearVisualSearch(true)}
                     />

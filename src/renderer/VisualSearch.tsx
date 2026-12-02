@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type ReactElement } from "react";
 import {
   ClipboardRegular,
   CloseRegular,
@@ -15,21 +15,9 @@ import {
 import { hasDraggedFiles } from "./visual-search";
 import "./visual-search.css";
 
-export function VisualSearchPopover({
-  open,
-  onOpenChange,
-  active,
-  modelReady,
-  scopeLabel,
-  pasting,
-  onPickFile,
-  onDropFile,
-  onPasteClipboard,
-  onConfigureModel,
-}: {
+type VisualSearchPickerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  active: boolean;
   modelReady: boolean;
   scopeLabel: string;
   pasting: boolean;
@@ -37,7 +25,20 @@ export function VisualSearchPopover({
   onDropFile: (file: File) => void;
   onPasteClipboard: () => void;
   onConfigureModel: () => void;
-}) {
+};
+
+function VisualSearchPicker({
+  open,
+  onOpenChange,
+  modelReady,
+  scopeLabel,
+  pasting,
+  onPickFile,
+  onDropFile,
+  onPasteClipboard,
+  onConfigureModel,
+  trigger,
+}: VisualSearchPickerProps & { trigger: ReactElement }) {
   const [dragging, setDragging] = useState(false);
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -75,19 +76,7 @@ export function VisualSearchPopover({
         onOpenChange(next);
       }}
     >
-      <PopoverTrigger
-        render={
-          <IconButton
-            kind="plain"
-            size="md"
-            selected={active || open}
-            aria-label="以图搜图"
-            title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
-          >
-            <PicAIRegular size={16} aria-hidden="true" />
-          </IconButton>
-        }
-      />
+      <PopoverTrigger render={trigger} />
       <PopoverContent
         side="bottom"
         align="end"
@@ -169,13 +158,72 @@ export function VisualSearchPopover({
   );
 }
 
+export function VisualSearchPopover({
+  open,
+  onOpenChange,
+  active,
+  ...pickerProps
+}: VisualSearchPickerProps & { active: boolean }) {
+  const closedByPointerDown = useRef(false);
+
+  if (active) {
+    return (
+      <IconButton
+        kind="plain"
+        size="md"
+        selected
+        aria-label="以图搜图"
+        title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
+        onPointerDown={() => {
+          closedByPointerDown.current = open;
+        }}
+        onClick={() => {
+          if (closedByPointerDown.current) {
+            closedByPointerDown.current = false;
+            return;
+          }
+          onOpenChange(!open);
+        }}
+      >
+        <PicAIRegular size={16} aria-hidden="true" />
+      </IconButton>
+    );
+  }
+
+  return (
+    <VisualSearchPicker
+      open={open}
+      onOpenChange={onOpenChange}
+      {...pickerProps}
+      trigger={
+        <IconButton
+          kind="plain"
+          size="md"
+          selected={open}
+          aria-label="以图搜图"
+          title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
+        >
+          <PicAIRegular size={16} aria-hidden="true" />
+        </IconButton>
+      }
+    />
+  );
+}
+
 export function VisualSearchBar({
   reference,
   busy,
   resultCount,
   scopeLabel,
   error,
-  onReplace,
+  replaceOpen,
+  onReplaceOpenChange,
+  modelReady,
+  pasting,
+  onPickFile,
+  onDropFile,
+  onPasteClipboard,
+  onConfigureModel,
   onRetry,
   onClear,
 }: {
@@ -184,7 +232,14 @@ export function VisualSearchBar({
   resultCount: number;
   scopeLabel: string;
   error?: string;
-  onReplace: () => void;
+  replaceOpen: boolean;
+  onReplaceOpenChange: (open: boolean) => void;
+  modelReady: boolean;
+  pasting: boolean;
+  onPickFile: () => void;
+  onDropFile: (file: File) => void;
+  onPasteClipboard: () => void;
+  onConfigureModel: () => void;
   onRetry: () => void;
   onClear: () => void;
 }) {
@@ -244,9 +299,22 @@ export function VisualSearchBar({
             重试
           </Button>
         )}
-        <Button kind="ghost" size="sm" onClick={onReplace}>
-          更换图片
-        </Button>
+        <VisualSearchPicker
+          open={replaceOpen}
+          onOpenChange={onReplaceOpenChange}
+          modelReady={modelReady}
+          scopeLabel={scopeLabel}
+          pasting={pasting}
+          onPickFile={onPickFile}
+          onDropFile={onDropFile}
+          onPasteClipboard={onPasteClipboard}
+          onConfigureModel={onConfigureModel}
+          trigger={
+            <Button kind="ghost" size="sm" selected={replaceOpen}>
+              更换图片
+            </Button>
+          }
+        />
         <IconButton
           kind="plain"
           size="sm"
