@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { Store } from "./store";
 import { sanitizeSvg } from "./svg";
 import type { Icon, Source, SecretStore } from "./types";
-import { localCredential } from "./repository-access";
+import { gitProxyEnv, localCredential } from "./repository-access";
 const exec = promisify(execFile);
 
 export function repositoryUrl(value: string): string {
@@ -136,8 +136,10 @@ export async function syncRepository(
       { mode: 0o700 },
     );
     const tree = join(temporary, "tree");
+    const proxyEnv = await gitProxyEnv(source.url!);
     const env = {
       ...process.env,
+      ...proxyEnv,
       GIT_TERMINAL_PROMPT: "0",
       GIT_ASKPASS: "/usr/bin/false",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -158,6 +160,8 @@ export async function syncRepository(
           `credential.helper=!'${helper.replaceAll("'", "'\\''")}'`,
           "-c",
           "protocol.file.allow=never",
+          "-c",
+          "http.version=HTTP/1.1",
           "clone",
           "--depth=1",
           "--single-branch",

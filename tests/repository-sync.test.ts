@@ -7,7 +7,11 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IconService } from "../src/core/service";
-import { browseRepository } from "../src/core/repository-access";
+import {
+  browseRepository,
+  gitProxyEnv,
+  parseMacOsProxy,
+} from "../src/core/repository-access";
 import { MemorySecrets } from "../src/core/secrets";
 const exec = promisify(execFile);
 const svg =
@@ -220,4 +224,62 @@ test("Authenticated HTTPS Git sync works without interactive prompts and atomica
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("parseMacOsProxy extracts HTTPS, HTTP, or SOCKS system proxy and exceptions", () => {
+  const httpsAndSocks = parseMacOsProxy(`
+<dictionary> {
+  ExceptionsList : <array> {
+    0 : 127.0.0.1
+    1 : localhost
+    2 : *.local
+    3 : <local>
+  }
+  HTTPEnable : 1
+  HTTPPort : 7897
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7897
+  HTTPSProxy : 127.0.0.1
+  SOCKSEnable : 1
+  SOCKSPort : 7897
+  SOCKSProxy : 127.0.0.1
+}
+`);
+  assert.equal(httpsAndSocks.proxy, "http://127.0.0.1:7897");
+  assert.equal(httpsAndSocks.noProxy, "localhost,127.0.0.1,::1,.local");
+
+  const socksOnly = parseMacOsProxy(`
+<dictionary> {
+  HTTPSEnable : 0
+  HTTPEnable : 0
+  SOCKSEnable : 1
+  SOCKSPort : 1080
+  SOCKSProxy : ::1
+}
+`);
+  assert.equal(socksOnly.proxy, "socks5h://[::1]:1080");
+  assert.equal(socksOnly.noProxy, "localhost,127.0.0.1,::1");
+
+  const disabled = parseMacOsProxy(`
+<dictionary> {
+  HTTPSEnable : 0
+  HTTPEnable : 0
+  SOCKSEnable : 0
+}
+`);
+  assert.deepEqual(disabled, {});
+});
+
+test("gitProxyEnv skips loopback hosts and preserves explicit proxy environment", async () => {
+  assert.deepEqual(
+    await gitProxyEnv("https://127.0.0.1:8443/icons.git", {}),
+    {},
+  );
+  assert.deepEqual(
+    await gitProxyEnv("https://github.com/org/repo.git", {
+      HTTPS_PROXY: "http://127.0.0.1:9999",
+    }),
+    {},
+  );
 });

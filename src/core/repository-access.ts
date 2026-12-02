@@ -5,11 +5,126 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repositoryUrl } from "./repositories";
 const exec = promisify(execFile);
-const quietEnv = () => ({
-  ...process.env,
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_ASKPASS: "/usr/bin/false",
-});
+const macOsExtraPaths = ["/opt/homebrew/bin", "/usr/local/bin"];
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const proxyEnvKeys = [
+  "https_proxy",
+  "HTTPS_PROXY",
+  "all_proxy",
+  "ALL_PROXY",
+] as const;
+
+function mergedPath(current: string | undefined): string | undefined {
+  if (process.platform !== "darwin") return current;
+  const parts = (current ?? "").split(":").filter(Boolean);
+  for (const dir of macOsExtraPaths) {
+    if (!parts.includes(dir)) parts.push(dir);
+  }
+  return parts.join(":");
+}
+
+const quietEnv = () => {
+  const path = mergedPath(process.env.PATH);
+  return {
+    ...process.env,
+    ...(path ? { PATH: path } : {}),
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ASKPASS: "/usr/bin/false",
+  };
+};
+
+function formatProxyHost(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+export function parseMacOsProxy(
+  output: string,
+): { proxy?: string; noProxy?: string } {
+  const values: Record<string, string> = {};
+  const exceptions: string[] = [];
+  let inExceptions = false;
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (inExceptions) {
+      if (line === "}") {
+        inExceptions = false;
+        continue;
+      }
+      const item = line.match(/^\d+\s*:\s*(.+)$/)?.[1]?.trim();
+      if (!item || item === "<local>") continue;
+      exceptions.push(item.startsWith("*.") ? item.slice(1) : item);
+      continue;
+    }
+    if (/^ExceptionsList\s*:\s*<array>\s*\{$/.test(line)) {
+      inExceptions = true;
+      continue;
+    }
+    const match = line.match(/^([A-Za-z0-9_]+)\s*:\s*(.+)$/);
+    if (match && !match[2].startsWith("<")) values[match[1]] = match[2].trim();
+  }
+  const build = (scheme: string, host?: string, port?: string) =>
+    host ? `${scheme}://${formatProxyHost(host)}${port ? `:${port}` : ""}` : undefined;
+  const proxy =
+    (values.HTTPSEnable === "1"
+      ? build("http", values.HTTPSProxy, values.HTTPSPort)
+      : undefined) ??
+    (values.HTTPEnable === "1"
+      ? build("http", values.HTTPProxy, values.HTTPPort)
+      : undefined) ??
+    (values.SOCKSEnable === "1"
+      ? build("socks5h", values.SOCKSProxy, values.SOCKSPort)
+      : undefined);
+  if (!proxy) return {};
+  const noProxy = [
+    ...new Set(["localhost", "127.0.0.1", "::1", ...exceptions]),
+  ].join(",");
+  return { proxy, noProxy };
+}
+
+export async function gitProxyEnv(
+  value: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Record<string, string>> {
+  const host = new URL(repositoryUrl(value)).hostname.toLowerCase();
+  if (loopbackHosts.has(host)) return {};
+  if (proxyEnvKeys.some((key) => Boolean(env[key]?.trim()))) return {};
+  try {
+    const { stdout } = await exec(
+      "git",
+      ["config", "--get-urlmatch", "http.proxy", repositoryUrl(value)],
+      { env: quietEnv(), timeout: 5_000 },
+    );
+    const configured = stdout.trim();
+    if (configured) {
+      return {
+        https_proxy: configured,
+        HTTPS_PROXY: configured,
+        http_proxy: configured,
+        HTTP_PROXY: configured,
+      };
+    }
+  } catch {}
+  if (process.platform === "darwin") {
+    try {
+      const { stdout } = await exec("/usr/sbin/scutil", ["--proxy"], {
+        timeout: 5_000,
+      });
+      const resolved = parseMacOsProxy(stdout);
+      if (resolved.proxy) {
+        return {
+          https_proxy: resolved.proxy,
+          HTTPS_PROXY: resolved.proxy,
+          http_proxy: resolved.proxy,
+          HTTP_PROXY: resolved.proxy,
+          ...(resolved.noProxy
+            ? { no_proxy: resolved.noProxy, NO_PROXY: resolved.noProxy }
+            : {}),
+        };
+      }
+    } catch {}
+  }
+  return {};
+}
 export interface LocalCredential {
   username: string;
   password: string;
@@ -103,8 +218,10 @@ export async function withRepositoryAccess<T>(
       '#!/bin/sh\n[ "$1" = get ] || exit 0\nwhile IFS="=" read -r key value; do\ncase "$key" in protocol) protocol="$value" ;; host) host="$value" ;; esac\ndone\n[ "$protocol" = https ] && [ "$host" = "$DESICAST_GIT_HOST" ] || exit 0\n[ -n "$DESICAST_GIT_TOKEN" ] || exit 0\nprintf "username=%s\\npassword=%s\\n" "$DESICAST_GIT_USER" "$DESICAST_GIT_TOKEN"\n',
       { mode: 0o700 },
     );
+    const proxyEnv = await gitProxyEnv(url);
     const env = {
       ...quietEnv(),
+      ...proxyEnv,
       GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_GLOBAL: "/dev/null",
       DESICAST_GIT_HOST: new URL(url).host,
@@ -124,6 +241,8 @@ export async function withRepositoryAccess<T>(
             `credential.helper=!'${helper.replaceAll("'", "'\\''")}'`,
             "-c",
             "protocol.file.allow=never",
+            "-c",
+            "http.version=HTTP/1.1",
             ...args,
           ],
           { env, timeout: 120_000, maxBuffer: 8 * 1024 * 1024 },
@@ -167,7 +286,7 @@ export async function browseRepository(
         const selected = branch ?? defaultBranch;
         if (!branches.includes(selected)) throw new Error("branch");
         const tree = join(temporary, "tree");
-        await git([
+        const cloneArgs = [
           "clone",
           "--depth=1",
           "--single-branch",
@@ -175,10 +294,13 @@ export async function browseRepository(
           "--no-checkout",
           "--branch",
           selected,
-          "--",
-          url,
-          tree,
-        ]);
+        ];
+        try {
+          await git([...cloneArgs, "--filter=blob:none", "--", url, tree]);
+        } catch {
+          await rm(tree, { recursive: true, force: true });
+          await git([...cloneArgs, "--", url, tree]);
+        }
         const directories = (
           await git([
             "-C",
