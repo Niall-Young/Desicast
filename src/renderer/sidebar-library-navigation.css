@@ -44,7 +44,8 @@
   gap: 8px;
   width: 100%;
   height: 32px;
-  padding: 0 12px;
+  /* Match .nav-item (1px border + 13px padding = 14px) so chevron and title align with library rows. */
+  padding: 0 14px;
   border: 0;
   border-radius: var(--nico-border-radius-sm);
   background: transparent;
@@ -71,7 +72,7 @@
 .library-group-leading {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -81,19 +82,28 @@
   white-space: nowrap;
 }
 
-.library-group-chevron {
+.library-group-chevron-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   color: var(--nico-color-icon-subtlest);
-  transition:
-    transform 180ms var(--panel-ease),
-    color 150ms ease;
+  transition: color 150ms ease;
+}
+
+.library-group-chevron {
+  display: block;
+  flex-shrink: 0;
+  transition: transform 180ms var(--panel-ease);
 }
 
 .library-group-trigger[data-panel-open] .library-group-chevron {
   transform: rotate(90deg);
 }
 
-.library-group-trigger:hover .library-group-chevron {
+.library-group-trigger:hover .library-group-chevron-slot {
   color: var(--nico-color-icon-subtle);
 }
 
@@ -192,6 +202,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .library-group-trigger,
+  .library-group-chevron-slot,
   .library-group-chevron,
   .library-group-logos,
   .library-group-logos[data-visible="true"],

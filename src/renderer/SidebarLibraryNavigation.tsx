@@ -162,11 +162,16 @@ export function SidebarLibraryNavigation<Entry>({
                     data-testid={`library-group-trigger-${group.id}`}
                   >
                     <span className="library-group-leading">
-                      <RightRegular
-                        size={14}
-                        className="library-group-chevron"
+                      <span
+                        className="library-group-chevron-slot"
                         aria-hidden="true"
-                      />
+                      >
+                        <RightRegular
+                          size={16}
+                          className="library-group-chevron"
+                          aria-hidden="true"
+                        />
+                      </span>
                       <span className="library-group-title">{group.label}</span>
                     </span>
                     <span
