@@ -8,6 +8,7 @@ import {
   validateVisualFile,
 } from "./visual-search";
 import { ModelSettings } from "./ModelSettings";
+import { PublicLibrarySettings } from "./PublicLibrarySettings";
 import { AddLibraryDialog } from "./AddLibraryDialog";
 import { IconViewSwitch } from "./IconViewSwitch";
 import { IconLoading } from "./IconLoading";
@@ -33,8 +34,14 @@ import type {
 } from "../core/library-management";
 import type { ReactElement } from "react";
 import brandLogo from "../../assets/icon.svg";
-import { DesignIcon, LibraryMark, homeLibraries, designNames } from "./design";
-import { defaultLibraries, changeDescription } from "./libraries";
+import { DesignIcon, LibraryMark, designNames } from "./design";
+import {
+  buildActivePublicLibraries,
+  changeDescription,
+  defaultLibraries,
+  isDefaultPublicLibraryId,
+  type PublicLibraryEntry,
+} from "./libraries";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SearchRegular,
@@ -145,6 +152,9 @@ export function App() {
     [settings, setSettings] = useState<Settings>(initialSettings);
   const [libraryPreferences, setLibraryPreferences] =
     useState<LibraryPreferences>({});
+  const [addedPublicLibraries, setAddedPublicLibraries] = useState<string[]>(
+    [],
+  );
   const [removeLibrary, setRemoveLibrary] = useState<{
     id: string;
     name: string;
@@ -159,6 +169,32 @@ export function App() {
       ...patch,
     });
     setLibraryPreferences(value);
+  }
+  async function handleAddPublicLibrary(id: string) {
+    const value = await api<{
+      addedPublicLibraries: string[];
+      preferences: LibraryPreferences;
+    }>("addPublicLibrary", id);
+    setAddedPublicLibraries(value.addedPublicLibraries);
+    setLibraryPreferences(value.preferences);
+    setRevision((current) => current + 1);
+  }
+  async function handleRemovePublicLibrary(id: string) {
+    const value = await api<{
+      addedPublicLibraries: string[];
+      preferences: LibraryPreferences;
+    }>("removePublicLibrary", id);
+    setAddedPublicLibraries(value.addedPublicLibraries);
+    setLibraryPreferences(value.preferences);
+    setRevision((current) => current + 1);
+    if (sourceId === "public" && collection === id) {
+      generation.current++;
+      setSourceId("");
+      setCollection("");
+      setSelected(undefined);
+      setResult({ icons: [], total: 0 });
+      if (!settingsOpen) navigate("home");
+    }
   }
   function libraryMenu(
     id: string,
@@ -190,15 +226,16 @@ export function App() {
         onSource={() => {
           const url = isPublic
             ? (collections.find((item) => item.id === id)?.authorUrl ??
-              publicLibraryOrigins[id])
+              publicLibraryOrigins[id] ??
+              `https://icon-sets.iconify.design/${id}/`)
             : sources.find((item) => item.id === id)?.url;
           if (url) api("openUrl", url).catch(report);
           else report(new Error("图库来源暂不可用"));
         }}
         onRemove={
-          isPublic
+          isPublic && isDefaultPublicLibraryId(id)
             ? undefined
-            : () => setRemoveLibrary({ id, name, public: false })
+            : () => setRemoveLibrary({ id, name, public: isPublic })
         }
       >
         {button}
@@ -315,6 +352,9 @@ export function App() {
   useEffect(() => {
     api<LibraryPreferences>("libraryPreferences")
       .then(setLibraryPreferences)
+      .catch(report);
+    api<string[]>("addedPublicLibraries")
+      .then(setAddedPublicLibraries)
       .catch(report);
     refreshSources().catch(report);
     api<Settings>("settings").then(setSettings).catch(report);
@@ -750,12 +790,11 @@ export function App() {
   const hasCustomLibraries = teams.some(
     (source) => !libraryPreferences[source.id]?.hidden,
   );
-  const availablePublicLibraries = defaultLibraries
-    .filter((library) => !libraryPreferences[library.id]?.hidden)
-    .map((library) => ({
-      ...library,
-      name: libraryPreferences[library.id]?.name ?? library.name,
-    }));
+  const availablePublicLibraries = buildActivePublicLibraries(
+    addedPublicLibraries,
+    collections,
+    libraryPreferences,
+  );
   const searchLibraries = [
     ...availablePublicLibraries.map((library) => ({
       id: library.id,
@@ -771,10 +810,7 @@ export function App() {
     ...searchLibraries.map((item) => [item.id, item.name] as const),
   ]);
   const visibleLibraries = filterLibraries(
-    defaultLibraries.map((library) => ({
-      ...library,
-      name: libraryPreferences[library.id]?.name ?? library.name,
-    })),
+    availablePublicLibraries,
     teams,
     collections,
     libraryOptions,
@@ -795,10 +831,16 @@ export function App() {
     );
   const homeEntries: {
     id: string;
-    library?: (typeof homeLibraries)[number];
+    library?: PublicLibraryEntry & { designName: string };
     source?: Source;
   }[] = [
-    ...homeLibraries.map((library) => ({ id: library.id, library })),
+    ...availablePublicLibraries.map((library) => ({
+      id: library.id,
+      library: {
+        ...library,
+        designName: designNames[library.id] ?? library.name,
+      },
+    })),
     ...teams.map((source) => ({ id: source.id, source })),
   ]
     .filter((entry) => !libraryPreferences[entry.id]?.hidden)
@@ -984,23 +1026,35 @@ export function App() {
             />
           }
           libraryContent={
-            <RepositorySettings
-              sources={teams}
-              onRemove={(source) =>
-                setRemoveLibrary({
-                  id: source.id,
-                  name: source.name,
-                  public: false,
-                })
-              }
-              onRefresh={() => {
-                refreshSources();
-                setRevision((value) => value + 1);
-              }}
-              onSync={sync}
-              onError={report}
-              onNotice={flash}
-            />
+            <div className="settings-libraries-stack">
+              <PublicLibrarySettings
+                collections={collections}
+                addedPublicLibraries={addedPublicLibraries}
+                libraryPreferences={libraryPreferences}
+                onAddPublicLibrary={handleAddPublicLibrary}
+                onRemovePublicLibrary={handleRemovePublicLibrary}
+                onRefreshCollections={refreshCollections}
+                onError={report}
+                onNotice={flash}
+              />
+              <RepositorySettings
+                sources={teams}
+                onRemove={(source) =>
+                  setRemoveLibrary({
+                    id: source.id,
+                    name: source.name,
+                    public: false,
+                  })
+                }
+                onRefresh={() => {
+                  refreshSources();
+                  setRevision((value) => value + 1);
+                }}
+                onSync={sync}
+                onError={report}
+                onNotice={flash}
+              />
+            </div>
           }
         />
       ) : (
@@ -1119,7 +1173,9 @@ export function App() {
                     : undefined;
                   const id = library?.id ?? source!.id;
                   const name = library
-                    ? (libraryPreferences[id]?.name ?? designNames[library.id])
+                    ? (libraryPreferences[id]?.name ??
+                      designNames[library.id] ??
+                      library.name)
                     : source!.name;
                   const changes = metadata?.changes ?? source?.changes;
                   return libraryMenu(
@@ -1707,25 +1763,19 @@ export function App() {
           onClose={() => setRemoveLibrary(undefined)}
           onError={report}
           onRemove={async () => {
-            if (removeLibrary.public)
-              await saveLibrary(removeLibrary.id, {
-                hidden: true,
-                pinned: false,
-              });
-            else {
+            if (removeLibrary.public) {
+              await handleRemovePublicLibrary(removeLibrary.id);
+            } else {
               await api("removeRepository", removeLibrary.id);
               await refreshSources();
-            }
-            if (
-              (removeLibrary.public && collection === removeLibrary.id) ||
-              (!removeLibrary.public && sourceId === removeLibrary.id)
-            ) {
-              generation.current++;
-              setSourceId("");
-              setCollection("");
-              setSelected(undefined);
-              setResult({ icons: [], total: 0 });
-              navigate("home");
+              if (sourceId === removeLibrary.id) {
+                generation.current++;
+                setSourceId("");
+                setCollection("");
+                setSelected(undefined);
+                setResult({ icons: [], total: 0 });
+                navigate("home");
+              }
             }
             flash("图标库已移除");
           }}
@@ -1827,7 +1877,7 @@ function RepositorySettings({
     setShowForm(true);
   }
   return (
-    <div className="settings-content wide">
+    <div className="settings-content wide settings-library-block">
       <div className="settings-intro intro-row">
         <div>
           <h1>团队图标，一个来源</h1>
@@ -1837,13 +1887,21 @@ function RepositorySettings({
           添加仓库
         </Button>
       </div>
-      <Button
-        className="settings-library-add"
-        kind="ghost"
-        onClick={() => edit()}
-      >
-        添加仓库
-      </Button>
+      <div className="settings-subsection-header">
+        <div>
+          <h3>自定义仓库</h3>
+          <p className="settings-cell-description">
+            连接 GitHub 或 GitLab，同步团队维护的 SVG 图标
+          </p>
+        </div>
+        <Button
+          className="settings-library-add"
+          kind="ghost"
+          onClick={() => edit()}
+        >
+          添加仓库
+        </Button>
+      </div>
       {showForm && (
         <AddLibraryDialog
           source={editing}

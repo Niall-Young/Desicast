@@ -7,7 +7,11 @@ import copy_name from "./design-assets/copy-name.svg?url";
 import github from "./design-assets/github.svg?url";
 import download from "./design-assets/download.svg?url";
 import lucide_heading from "./design-assets/lucide-heading.svg?url";
-import { defaultLibraries } from "./libraries";
+import {
+  defaultLibraries,
+  libraryMonogram,
+  type PublicLibraryEntry,
+} from "./libraries";
 import settings from "./design-assets/settings.svg?url";
 import check from "./design-assets/check.svg?url";
 import library_search from "./design-assets/library-search.svg?url";
@@ -96,10 +100,20 @@ export function LibraryMark({
   library,
   card = false,
 }: {
-  library: (typeof defaultLibraries)[number];
+  library: Pick<PublicLibraryEntry, "id" | "name" | "mark" | "darkMark">;
   card?: boolean;
 }) {
   const mark = card ? cardMarks[library.id] : library.mark;
+  if (!mark) {
+    return (
+      <span
+        className={`library-mark library-mark-monogram ${card ? "library-mark-card" : ""}`}
+        aria-hidden="true"
+      >
+        {libraryMonogram(library.name, library.id, card ? 2 : 1)}
+      </span>
+    );
+  }
   return (
     <span
       className={`library-mark ${card ? "library-mark-card" : ""}`}

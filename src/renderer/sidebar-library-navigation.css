@@ -155,6 +155,10 @@
   height: 13px;
   flex: 0 0 13px;
 }
+.library-group-logo-item .library-mark-monogram {
+  background: transparent;
+  font-size: 9px;
+}
 
 .library-group-logo-item .library-mark img,
 .library-group-logo-item .library-mark-mask,

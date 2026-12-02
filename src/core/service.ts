@@ -8,8 +8,10 @@ import {
 } from "./repositories";
 import { VisionModel, modelEndpoint, imageBuffer } from "./model";
 import { exportIcon } from "./svg";
-import { publicSearchCollections } from "./search-scope";
-import { libraryPreferences } from "./library-management";
+import {
+  activePublicCollections,
+  libraryPreferences,
+} from "./library-management";
 import type {
   SecretStore,
   RepositoryInput,
@@ -269,6 +271,9 @@ export class IconService {
   collections(force = false) {
     return this.publicLibrary.collections(force);
   }
+  previewCollection(collection: string, limit = 6) {
+    return this.publicLibrary.previewCollection(collection, limit);
+  }
   acknowledgeChanges(id: string, revision: string) {
     this.store.acknowledgeChanges(id, revision);
   }
@@ -285,9 +290,7 @@ export class IconService {
     if (input.sourceId && !this.store.source(input.sourceId))
       throw new Error("图标来源不存在");
     const preferences = libraryPreferences(this.store);
-    const publicCollections = publicSearchCollections.filter(
-      (id) => !preferences[id]?.hidden,
-    );
+    const publicCollections = activePublicCollections(this.store);
     const isEligible = (icon: Icon) => {
       const source = this.store.source(icon.sourceId);
       if (!source || (visionOnly && !source.allowVision)) return false;

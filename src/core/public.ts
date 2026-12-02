@@ -3,7 +3,12 @@ import { Store } from "./store";
 import { sanitizeSvg } from "./svg";
 import { getIconData, iconToSVG } from "@iconify/utils";
 import { publicSearchCollections } from "./search-scope";
-import type { Collection, Icon } from "./types";
+import type {
+  Collection,
+  CollectionPreview,
+  CollectionPreviewIcon,
+  Icon,
+} from "./types";
 
 export const aliases: Record<string, string> = {
   搜索: "search",
@@ -52,6 +57,11 @@ export class PublicLibrary {
   ) {}
   private directoryRequest?: Promise<Collection[]>;
   private indexRequests = new Map<string, Promise<string[]>>();
+  private previewRequests = new Map<string, Promise<CollectionPreview>>();
+  private previewCache = new Map<
+    string,
+    { revision: string; preview: CollectionPreview }
+  >();
   private isRetryableStatus(status: number) {
     return status === 408 || status === 429 || status >= 500;
   }
@@ -172,7 +182,11 @@ export class PublicLibrary {
           total: number;
           version?: string;
           license?: { title?: string; spdx?: string; url?: string };
-          author?: { url?: string };
+          author?: { name?: string; url?: string };
+          category?: string;
+          samples?: string[];
+          palette?: boolean;
+          hidden?: boolean;
         }
       >;
       let modificationTimes: Record<string, number> = {};
@@ -183,7 +197,7 @@ export class PublicLibrary {
       } catch {
         /* Keep previous modification metadata when this optional endpoint is unavailable. */
       }
-      const items = Object.entries(data).map(([id, info]) => ({
+      const items: Collection[] = Object.entries(data).map(([id, info]) => ({
         id,
         name: info.name,
         total: info.total,
@@ -193,7 +207,17 @@ export class PublicLibrary {
           cached.items.find((item) => item.id === id)?.lastModified,
         license: info.license?.spdx ?? info.license?.title,
         licenseUrl: info.license?.url,
+        authorName: info.author?.name,
         authorUrl: info.author?.url,
+        category: info.category,
+        samples: Array.isArray(info.samples)
+          ? info.samples.filter(
+              (name): name is string =>
+                typeof name === "string" && name.length > 0,
+            )
+          : undefined,
+        palette: typeof info.palette === "boolean" ? info.palette : undefined,
+        hidden: typeof info.hidden === "boolean" ? info.hidden : undefined,
       }));
       this.store.transaction(() => {
         for (const item of items) {
@@ -236,7 +260,10 @@ export class PublicLibrary {
             catalogUpdated: catalogUpdated || pending?.catalogUpdated,
           });
         }
-        this.store.saveSetting("collections", { time: Date.now(), items });
+        this.store.saveSetting("collections", {
+          time: Date.now(),
+          items,
+        });
       });
       return this.withChanges(items);
     } catch {
@@ -330,6 +357,86 @@ export class PublicLibrary {
       throw error;
     }
   }
+  previewCollection(prefix: string, limit = 6): Promise<CollectionPreview> {
+    if (!/^[a-z0-9-]+$/.test(prefix))
+      return Promise.reject(new Error("公共图标集标识无效"));
+    const safeLimit = Math.max(1, Math.min(limit, 12));
+    const key = `${prefix}:${safeLimit}`;
+    const pending = this.previewRequests.get(key);
+    if (pending) return pending;
+    const request = this.loadCollectionPreview(prefix, safeLimit).finally(
+      () => {
+        this.previewRequests.delete(key);
+      },
+    );
+    this.previewRequests.set(key, request);
+    return request;
+  }
+  private async loadCollectionPreview(
+    prefix: string,
+    limit: number,
+  ): Promise<CollectionPreview> {
+    const collections = await this.collections();
+    const metadata = collections.find((item) => item.id === prefix);
+    if (!metadata) throw new Error("图标集不存在");
+    const revision = this.publicRevision(metadata);
+    const cacheKey = `${prefix}:${limit}`;
+    const cached = this.previewCache.get(cacheKey);
+    if (cached && cached.revision === revision) return cached.preview;
+    try {
+      const sampleNames = metadata.samples?.length
+        ? metadata.samples
+        : await this.collectionIndex(prefix);
+      const names = [...new Set(sampleNames)].slice(0, limit);
+      if (!names.length) return { id: prefix, icons: [] };
+      const response = await this.request(
+        `/${prefix}.json?${new URLSearchParams({ icons: names.join(",") })}`,
+        15_000,
+      );
+      if (!response.ok)
+        throw new Error(`图标预览获取失败（HTTP ${response.status}）`);
+      const data = (await response.json()) as Parameters<typeof getIconData>[0];
+      if (data.prefix !== prefix) throw new Error("图标预览数据不匹配");
+      const icons: CollectionPreviewIcon[] = [];
+      for (const name of names) {
+        const artwork = getIconData(data, name);
+        if (!artwork) continue;
+        const rendered = iconToSVG(artwork);
+        const attributes = Object.entries(rendered.attributes)
+          .map(([key, value]) => `${key}="${value}"`)
+          .join(" ");
+        try {
+          const svg = sanitizeSvg(
+            `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${rendered.body}</svg>`,
+          );
+          icons.push({
+            id: `public:${prefix}:${name}`,
+            name,
+            svg,
+          });
+        } catch {
+          /* Skip unsafe preview SVG rather than failing the whole preview strip. */
+        }
+      }
+      if (!icons.length) throw new Error("未获取到可用的图标预览");
+      const preview: CollectionPreview = { id: prefix, icons };
+      this.previewCache.set(cacheKey, { revision, preview });
+      return preview;
+    } catch {
+      const local = this.store.local("", "public", prefix).slice(0, limit);
+      if (local.length) {
+        return {
+          id: prefix,
+          icons: local.map((icon) => ({
+            id: icon.id,
+            name: icon.name,
+            svg: icon.svg,
+          })),
+        };
+      }
+      throw new Error("无法加载图标预览，请检查网络");
+    }
+  }
   async search(
     query: string,
     collection?: string,
@@ -344,12 +451,17 @@ export class PublicLibrary {
       total = 0,
       warning: string | undefined;
     if (!query.trim() && !collection) {
-      const results = await Promise.allSettled(
-        prefixes.map(async (prefix) => ({
-          prefix,
-          names: await this.collectionIndex(prefix),
-        })),
-      );
+      const results: PromiseSettledResult<{ prefix: string; names: string[] }>[] =
+        [];
+      for (let start = 0; start < prefixes.length; start += 6) {
+        const batch = await Promise.allSettled(
+          prefixes.slice(start, start + 6).map(async (prefix) => ({
+            prefix,
+            names: await this.collectionIndex(prefix),
+          })),
+        );
+        results.push(...batch);
+      }
       const entries: { prefix: string; names: string[] }[] = [];
       let firstError: unknown,
         failed = 0;

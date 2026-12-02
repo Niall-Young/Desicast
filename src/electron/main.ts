@@ -17,7 +17,11 @@ import { z } from "zod";
 import { browseRepository } from "../core/repository-access";
 import { IconService } from "../core/service";
 import {
+  addedPublicLibraries,
+  addPublicLibrary,
   libraryPreferences,
+  publicLibraryIdSchema,
+  removePublicLibrary,
   saveLibraryPreference,
 } from "../core/library-management";
 import { KeychainSecrets, MemorySecrets } from "../core/secrets";
@@ -167,10 +171,25 @@ async function call(method: string, input: unknown) {
       return libraryPreferences(service.store);
     case "saveLibraryPreference":
       return saveLibraryPreference(service.store, input);
+    case "addedPublicLibraries":
+      return addedPublicLibraries(service.store);
+    case "addPublicLibrary":
+      return addPublicLibrary(service.store, input);
+    case "removePublicLibrary":
+      return removePublicLibrary(service.store, input);
     case "sources":
       return service.sources();
     case "collections":
       return service.collections(input === true);
+    case "previewCollection": {
+      const value = z
+        .object({
+          collection: publicLibraryIdSchema,
+          limit: z.number().int().min(1).max(12).optional(),
+        })
+        .parse(input);
+      return service.previewCollection(value.collection, value.limit);
+    }
     case "acknowledgeChanges": {
       const value = z
         .object({ id: z.string(), revision: z.string() })

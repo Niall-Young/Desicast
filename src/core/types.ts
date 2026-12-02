@@ -122,7 +122,21 @@ export interface Collection {
   total: number;
   license?: string;
   licenseUrl?: string;
+  authorName?: string;
   authorUrl?: string;
+  category?: string;
+  samples?: string[];
+  palette?: boolean;
+  hidden?: boolean;
+}
+export interface CollectionPreviewIcon {
+  id: string;
+  name: string;
+  svg: string;
+}
+export interface CollectionPreview {
+  id: string;
+  icons: CollectionPreviewIcon[];
 }
 export interface VisionInput {
   dataUrl: string;

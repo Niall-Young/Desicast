@@ -1,5 +1,5 @@
 import type { Collection, Source } from "../core/types";
-import type { defaultLibraries } from "./libraries";
+import type { PublicLibraryEntry } from "./libraries";
 
 export type LibraryType = "default" | "github" | "gitlab";
 export type LibraryStatus = "normal" | "updated";
@@ -14,7 +14,7 @@ export const defaultLibraryFilter: LibraryFilter = {
   statuses: [],
   sort: "name-asc",
 };
-type Library = (typeof defaultLibraries)[number];
+type Library = PublicLibraryEntry;
 interface Entry {
   library?: Library;
   source?: Source;

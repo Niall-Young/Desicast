@@ -1022,6 +1022,26 @@ pre {
 .dark .library-mark .mark-dark {
   display: block;
 }
+.library-mark-monogram {
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--nico-border-radius-xs);
+  background: var(--nico-color-background-neutral-subtle);
+  color: var(--nico-color-text-subtle);
+  font-size: 10px;
+  font-weight: var(--nico-font-weight-medium);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+.library-mark-monogram.library-mark-card {
+  border-radius: var(--nico-border-radius-sm);
+  background: var(--nico-color-surface);
+  color: var(--nico-color-text);
+  font-size: 20px;
+  font-weight: var(--nico-font-weight-semibold, var(--nico-font-weight-medium));
+  letter-spacing: -0.01em;
+}
 .nav-count {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;

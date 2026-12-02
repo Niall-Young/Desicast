@@ -11,7 +11,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import type { Icon, SearchResult } from "../core/types";
 import { api, svgUrl, isMonochrome } from "./api";
-import { defaultLibraries } from "./libraries";
+import { resolvePublicLibrary } from "./libraries";
 import { DesignIcon, LibraryMark, designNames } from "./design";
 import { Segmented, SegmentedList, SegmentedItem } from "./Segmented";
 import searchMark from "./design-assets/global-search/search.svg?url";
@@ -82,28 +82,30 @@ export function GlobalSearchDialog({
     setBusy(true);
     const timer = setTimeout(async () => {
       const targets = JSON.parse(scope) as SearchLibrary[];
-      const results = await Promise.allSettled(
-        targets.map((library) =>
-          api<SearchResult>("search", {
-            query,
-            sourceId: library.public ? "public" : library.id,
-            collection: library.public ? library.id : undefined,
-            limit: 12,
-          }),
-        ),
-      );
-      if (!alive) return;
-      const found = new Map<string, Icon>();
-      let incomplete = false;
-      for (const result of results) {
-        if (result.status === "fulfilled") {
-          for (const icon of result.value.icons) found.set(icon.id, icon);
-          incomplete ||= Boolean(result.value.warning);
-        } else incomplete = true;
+      if (!targets.length) {
+        if (alive) {
+          setIcons([]);
+          setBusy(false);
+        }
+        return;
       }
-      setIcons([...found.values()]);
-      setWarning(incomplete ? "部分图标库暂时无法连接，已显示可用结果" : "");
-      setBusy(false);
+      try {
+        const result = await api<SearchResult>("search", {
+          query,
+          limit: 48,
+        });
+        if (!alive) return;
+        setIcons(result.icons);
+        setWarning(
+          result.warning ? "部分图标库暂时无法连接，已显示可用结果" : "",
+        );
+      } catch {
+        if (!alive) return;
+        setIcons([]);
+        setWarning("部分图标库暂时无法连接，已显示可用结果");
+      } finally {
+        if (alive) setBusy(false);
+      }
     }, 220);
     return () => {
       alive = false;
@@ -214,18 +216,18 @@ export function GlobalSearchDialog({
             </div>
           )}
           {matchingLibraries.map((library, index) => {
-            const known = library.public
-              ? defaultLibraries.find((item) => item.id === library.id)
+            const publicEntry = library.public
+              ? resolvePublicLibrary(library.id, undefined, library.name)
               : undefined;
             return (
               <ResultButton key={`library:${library.id}`} {...rowProps(index)}>
-                {known ? (
-                  <LibraryMark library={known} />
+                {publicEntry ? (
+                  <LibraryMark library={publicEntry} />
                 ) : (
                   <DesignIcon name="book-row" />
                 )}
                 <span className="global-search-name">
-                  {library.public && library.name === known?.name
+                  {library.public && publicEntry?.isDefault
                     ? (designNames[library.id] ?? library.name)
                     : library.name}
                 </span>

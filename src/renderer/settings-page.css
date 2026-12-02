@@ -181,13 +181,7 @@
 }
 .settings-sections .settings-library-add {
   display: inline-flex;
-  position: absolute;
-  top: 0;
-  right: 0;
   margin: 0;
-}
-#settings-libraries > h2 {
-  padding-right: 112px;
 }
 .settings-sections .consent-row {
   margin-top: 0;
