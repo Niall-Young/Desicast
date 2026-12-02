@@ -81,17 +81,54 @@ export function parseMacOsProxy(
   return { proxy, noProxy };
 }
 
-export async function gitProxyEnv(
-  value: string,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<Record<string, string>> {
+const allProxyEnvKeys = [
+  "http_proxy",
+  "HTTP_PROXY",
+  "https_proxy",
+  "HTTPS_PROXY",
+  "all_proxy",
+  "ALL_PROXY",
+  "no_proxy",
+  "NO_PROXY",
+] as const;
+
+export function isLoopbackHost(value: string): boolean {
   const host = new URL(repositoryUrl(value)).hostname.toLowerCase();
-  if (loopbackHosts.has(host)) return {};
-  if (proxyEnvKeys.some((key) => Boolean(env[key]?.trim()))) return {};
+  return loopbackHosts.has(host);
+}
+
+export function stripProxyEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const next: NodeJS.ProcessEnv = { ...env };
+  for (const key of allProxyEnvKeys) {
+    delete next[key];
+  }
+  return next;
+}
+
+export function effectiveProxy(env: NodeJS.ProcessEnv): string | undefined {
+  for (const key of [
+    "https_proxy",
+    "HTTPS_PROXY",
+    "all_proxy",
+    "ALL_PROXY",
+    "http_proxy",
+    "HTTP_PROXY",
+  ] as const) {
+    const value = env[key]?.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
+export async function systemGitProxyEnv(
+  value: string,
+): Promise<Record<string, string>> {
+  const normalized = repositoryUrl(value);
+  if (isLoopbackHost(normalized)) return {};
   try {
     const { stdout } = await exec(
       "git",
-      ["config", "--get-urlmatch", "http.proxy", repositoryUrl(value)],
+      ["config", "--get-urlmatch", "http.proxy", normalized],
       { env: quietEnv(), timeout: 5_000 },
     );
     const configured = stdout.trim();
@@ -124,6 +161,15 @@ export async function gitProxyEnv(
     } catch {}
   }
   return {};
+}
+
+export async function gitProxyEnv(
+  value: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Record<string, string>> {
+  if (isLoopbackHost(value)) return {};
+  if (proxyEnvKeys.some((key) => Boolean(env[key]?.trim()))) return {};
+  return systemGitProxyEnv(value);
 }
 export interface LocalCredential {
   username: string;
@@ -243,6 +289,10 @@ export async function withRepositoryAccess<T>(
             "protocol.file.allow=never",
             "-c",
             "http.version=HTTP/1.1",
+            "-c",
+            "http.lowSpeedLimit=1024",
+            "-c",
+            "http.lowSpeedTime=20",
             ...args,
           ],
           { env, timeout: 120_000, maxBuffer: 8 * 1024 * 1024 },

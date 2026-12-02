@@ -15,7 +15,15 @@ import { randomUUID } from "node:crypto";
 import { Store } from "./store";
 import { sanitizeSvg } from "./svg";
 import type { Icon, Source, SecretStore } from "./types";
-import { gitProxyEnv, localCredential, mergedPath } from "./repository-access";
+import {
+  effectiveProxy,
+  gitProxyEnv,
+  isLoopbackHost,
+  localCredential,
+  mergedPath,
+  stripProxyEnv,
+  systemGitProxyEnv,
+} from "./repository-access";
 const exec = promisify(execFile);
 const MAX_SVG_BYTES = 1_000_000;
 const MAX_REPOSITORY_ICONS = 50_000;
@@ -50,10 +58,13 @@ export function classifyGitSyncError(error: unknown, branch: string): string {
   if (err?.code === "ENOENT") {
     return "未检测到 Git，请先安装 Git 后重试";
   }
+  if (err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+    return "仓库文件列表过大，请缩小索引目录后重试";
+  }
   if (
     err?.killed ||
     err?.code === "ETIMEDOUT" ||
-    /timed out|operation timed out|timeout/i.test(combined)
+    /timed out|operation timed out|timeout|operation too slow/i.test(combined)
   ) {
     return "Git 同步超时，请检查网络连接或代理设置后重试";
   }
@@ -84,26 +95,113 @@ export function classifyGitSyncError(error: unknown, branch: string): string {
   return "Git 同步失败，请检查仓库地址、分支、访问凭证和网络";
 }
 
-function isTransientNetworkError(error: unknown): boolean {
+export function isRetryableNetworkError(error: unknown): boolean {
   const err = error as ExecErrorLike | undefined;
-  if (err?.code === "ENOENT" || err?.killed || err?.code === "ETIMEDOUT") {
+  if (
+    err?.code === "ENOENT" ||
+    err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+  ) {
     return false;
   }
   const combined = `${errorStderr(error)}\n${typeof err?.message === "string" ? err.message : ""}`;
-  return /ssl_error_syscall|ssl_connect|connection reset|empty reply|recv failure|early eof|unexpected disconnect|rpc failed/i.test(
+  if (
+    /authentication failed|could not read username|could not read password|invalid username or token|401|403|permission denied|terminal prompts disabled|access denied|remote branch .* not found|couldn't find remote ref|repository not found|\b404\b/i.test(
+      combined,
+    )
+  ) {
+    return false;
+  }
+  if (err?.killed || err?.code === "ETIMEDOUT") {
+    return true;
+  }
+  return /timed out|operation timed out|timeout|operation too slow|ssl_error_syscall|ssl_connect|connection reset|empty reply|recv failure|early eof|unexpected disconnect|rpc failed|failed to connect|could not connect to proxy|proxy connect aborted/i.test(
     combined,
   );
+}
+
+export interface GitSyncRetryAttempt {
+  label: "retry" | "system-proxy" | "direct";
+  env: NodeJS.ProcessEnv;
+}
+
+export function buildGitSyncFallbackAttempts(
+  url: string,
+  currentEnv: NodeJS.ProcessEnv,
+  liveSystemProxy: Record<string, string>,
+): GitSyncRetryAttempt[] {
+  if (isLoopbackHost(url)) {
+    return [{ label: "retry", env: currentEnv }];
+  }
+  const currentProxy = effectiveProxy(currentEnv);
+  const systemProxy = effectiveProxy(liveSystemProxy);
+  const attempts: GitSyncRetryAttempt[] = [];
+  if (systemProxy !== currentProxy) {
+    if (systemProxy) {
+      attempts.push({
+        label: "system-proxy",
+        env: { ...stripProxyEnv(currentEnv), ...liveSystemProxy },
+      });
+    } else {
+      attempts.push({
+        label: "direct",
+        env: stripProxyEnv(currentEnv),
+      });
+    }
+  }
+  if (currentProxy) {
+    if (systemProxy === currentProxy) {
+      attempts.push({ label: "retry", env: currentEnv });
+    }
+    if (!attempts.some((attempt) => attempt.label === "direct")) {
+      attempts.push({
+        label: "direct",
+        env: stripProxyEnv(currentEnv),
+      });
+    }
+  } else if (attempts.length === 0) {
+    attempts.push({ label: "retry", env: currentEnv });
+  }
+  return attempts;
+}
+
+export function formatGitSyncDiagnostic(
+  phase: string,
+  error: unknown,
+  elapsedMs: number,
+  secretsToRedact: Array<string | undefined> = [],
+): string {
+  const err = error as ExecErrorLike | undefined;
+  const meta: string[] = [phase, `${elapsedMs}ms`];
+  if (err?.code !== undefined) meta.push(`code=${String(err.code)}`);
+  if (err?.signal) meta.push(`signal=${err.signal}`);
+  if (err?.killed) meta.push("killed=true");
+  let detail = (errorStderr(error) || err?.message || "")
+    .replace(/\r?\n+/g, " | ")
+    .trim();
+  detail = detail
+    .replace(/(https?:\/\/)[^@\s/]+@/gi, "$1***@")
+    .replace(/(authorization:\s*)[^\s|]+(?:\s+[^\s|]+)?/gi, "$1***");
+  for (const secret of secretsToRedact) {
+    if (secret) detail = detail.replaceAll(secret, "***");
+  }
+  if (detail.length > 240) detail = `${detail.slice(0, 237)}...`;
+  return detail ? `[${meta.join(", ")}] ${detail}` : `[${meta.join(", ")}]`;
 }
 
 function shouldFallbackFromPartialClone(error: unknown): boolean {
   if (error instanceof SyncValidationError) return false;
   const err = error as ExecErrorLike | undefined;
-  if (err?.code === "ENOENT" || err?.killed || err?.code === "ETIMEDOUT") {
+  if (
+    err?.code === "ENOENT" ||
+    err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ||
+    err?.killed ||
+    err?.code === "ETIMEDOUT"
+  ) {
     return false;
   }
   const combined = `${errorStderr(error)}\n${typeof err?.message === "string" ? err.message : ""}`;
   if (
-    /authentication failed|could not read username|could not read password|invalid username or token|401|403|permission denied|terminal prompts disabled|access denied|remote branch .* not found|couldn't find remote ref|repository not found|\b404\b|timed out|operation timed out/i.test(
+    /authentication failed|could not read username|could not read password|invalid username or token|401|403|permission denied|terminal prompts disabled|access denied|remote branch .* not found|couldn't find remote ref|repository not found|\b404\b|timed out|operation timed out|operation too slow/i.test(
       combined,
     )
   ) {
@@ -147,7 +245,17 @@ async function applySparseCheckoutPatterns(
 ) {
   await exec(
     "git",
-    ["-C", tree, "-c", "core.hooksPath=/dev/null", "sparse-checkout", "init", "--no-cone"],
+    [
+      "-C",
+      tree,
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "protocol.file.allow=never",
+      "sparse-checkout",
+      "init",
+      "--no-cone",
+    ],
     { env, timeout: 30_000 },
   );
   await new Promise<void>((resolvePromise, reject) => {
@@ -158,6 +266,8 @@ async function applySparseCheckoutPatterns(
         tree,
         "-c",
         "core.hooksPath=/dev/null",
+        "-c",
+        "protocol.file.allow=never",
         "sparse-checkout",
         "set",
         "--no-cone",
@@ -166,7 +276,11 @@ async function applySparseCheckoutPatterns(
       { env, stdio: ["pipe", "ignore", "pipe"] },
     );
     let stderr = "";
-    const timer = setTimeout(() => child.kill(), 30_000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, 30_000);
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
     });
@@ -177,7 +291,19 @@ async function applySparseCheckoutPatterns(
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolvePromise();
-      else reject(new Error(stderr.trim() || `sparse-checkout exited ${code}`));
+      else {
+        const error = new Error(
+          stderr.trim() ||
+            (timedOut
+              ? "sparse-checkout timed out"
+              : `sparse-checkout exited ${code}`),
+        ) as Error & ExecErrorLike;
+        if (timedOut) {
+          error.code = "ETIMEDOUT";
+          error.killed = true;
+        }
+        reject(error);
+      }
     });
     child.stdin.end(`${patterns.join("\n")}\n`);
   });
@@ -309,7 +435,7 @@ export async function syncRepository(
     const tree = join(temporary, "tree");
     const proxyEnv = await gitProxyEnv(url);
     const path = mergedPath(process.env.PATH);
-    const env: NodeJS.ProcessEnv = {
+    let activeEnv: NodeJS.ProcessEnv = {
       ...process.env,
       ...(path ? { PATH: path } : {}),
       ...proxyEnv,
@@ -332,29 +458,61 @@ export async function syncRepository(
       "protocol.file.allow=never",
       "-c",
       "http.version=HTTP/1.1",
+      "-c",
+      "http.lowSpeedLimit=1024",
+      "-c",
+      "http.lowSpeedTime=20",
     ];
     const runGit = async (
       args: string[],
       options?: { timeout?: number; onRetry?: () => Promise<void> },
     ) => {
-      const execOptions = {
-        env,
-        timeout: options?.timeout ?? 120_000,
+      const execOptions = (envOverride: NodeJS.ProcessEnv) => ({
+        env: envOverride,
+        timeout: options?.timeout ?? 60_000,
         maxBuffer: 8 * 1024 * 1024,
-      };
+      });
       try {
-        return await exec("git", [...gitBaseArgs, ...args], execOptions);
-      } catch (error) {
-        if (!isTransientNetworkError(error)) throw error;
-        await options?.onRetry?.();
-        await new Promise((done) => setTimeout(done, 600));
-        return exec("git", [...gitBaseArgs, ...args], execOptions);
+        return await exec(
+          "git",
+          [...gitBaseArgs, ...args],
+          execOptions(activeEnv),
+        );
+      } catch (firstError) {
+        if (!isRetryableNetworkError(firstError)) throw firstError;
+        const liveSystemProxy = await systemGitProxyEnv(url);
+        const fallbacks = buildGitSyncFallbackAttempts(
+          url,
+          activeEnv,
+          liveSystemProxy,
+        );
+        let lastError: unknown = firstError;
+        for (const attempt of fallbacks) {
+          await options?.onRetry?.();
+          await new Promise((done) => setTimeout(done, 500));
+          try {
+            const result = await exec(
+              "git",
+              [...gitBaseArgs, ...args],
+              execOptions(attempt.env),
+            );
+            activeEnv = attempt.env;
+            return result;
+          } catch (retryError) {
+            lastError = retryError;
+            if (!isRetryableNetworkError(retryError)) throw retryError;
+          }
+        }
+        throw lastError;
       }
     };
     const resetTree = () => rm(tree, { recursive: true, force: true });
+    let phase = "partial-clone";
+    const syncStartedAt = Date.now();
     try {
       let partialCompleted = false;
       try {
+        phase = "partial-clone";
         await runGit(
           [
             "clone",
@@ -369,11 +527,12 @@ export async function syncRepository(
             url,
             tree,
           ],
-          { onRetry: resetTree },
+          { timeout: 60_000, onRetry: resetTree },
         );
+        phase = "ls-tree";
         const treeOutput = (
           await exec("git", ["-C", tree, "ls-tree", "-r", "-t", "-z", "HEAD"], {
-            env,
+            env: activeEnv,
             timeout: 30_000,
             maxBuffer: 16 * 1024 * 1024,
           })
@@ -413,12 +572,16 @@ export async function syncRepository(
           }
         }
         if (svgPaths.length > 0) {
+          phase = "sparse-checkout";
           await applySparseCheckoutPatterns(
             tree,
             svgPaths.map(escapeSparseCheckoutPattern),
-            env,
+            activeEnv,
           );
-          await runGit(["-C", tree, "checkout", "HEAD"]);
+          phase = "partial-checkout";
+          await runGit(["-C", tree, "checkout", "--force", "HEAD"], {
+            timeout: 60_000,
+          });
         }
         for (const selected of directories) {
           if (selected !== ".") {
@@ -431,6 +594,7 @@ export async function syncRepository(
         await rm(tree, { recursive: true, force: true });
       }
       if (!partialCompleted) {
+        phase = "full-clone";
         await runGit(
           [
             "clone",
@@ -443,19 +607,25 @@ export async function syncRepository(
             url,
             tree,
           ],
-          { onRetry: resetTree },
+          { timeout: 120_000, onRetry: resetTree },
         );
       }
     } catch (gitError) {
       if (gitError instanceof SyncValidationError) throw gitError;
       const reason = classifyGitSyncError(gitError, branch);
+      const diagnostic = formatGitSyncDiagnostic(
+        phase,
+        gitError,
+        Date.now() - syncStartedAt,
+        [token],
+      );
       console.warn(
-        `[DesiCast] 仓库同步失败 (${source.name}, ${branch}): ${reason}`,
+        `[DesiCast] 仓库同步失败 (${source.name}, ${branch}): ${reason} ${diagnostic}`,
       );
       throw new Error(reason);
     }
     const commit = (
-      await exec("git", ["-C", tree, "rev-parse", "HEAD"], { env })
+      await exec("git", ["-C", tree, "rev-parse", "HEAD"], { env: activeEnv })
     ).stdout.trim();
     const indexed = await indexRepository(tree, source, commit);
     // The source could have been removed by another process while the network operation ran.

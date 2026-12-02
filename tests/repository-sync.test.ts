@@ -12,7 +12,12 @@ import {
   gitProxyEnv,
   parseMacOsProxy,
 } from "../src/core/repository-access";
-import { classifyGitSyncError } from "../src/core/repositories";
+import {
+  buildGitSyncFallbackAttempts,
+  classifyGitSyncError,
+  formatGitSyncDiagnostic,
+  isRetryableNetworkError,
+} from "../src/core/repositories";
 import { MemorySecrets } from "../src/core/secrets";
 const exec = promisify(execFile);
 const svg =
@@ -457,7 +462,20 @@ test("Partial clone sparse-checkout syncs only selected SVGs and validates direc
 test("classifyGitSyncError returns specific Chinese messages without trailing periods", () => {
   const cases: Array<[unknown, string, RegExp]> = [
     [{ code: "ENOENT" }, "main", /未检测到 Git/],
+    [
+      { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", killed: true },
+      "main",
+      /仓库文件列表过大/,
+    ],
     [{ killed: true }, "main", /超时/],
+    [
+      {
+        stderr:
+          "fatal: unable to access: Operation too slow. Less than 1024 bytes/sec transferred the last 20 seconds",
+      },
+      "main",
+      /超时/,
+    ],
     [
       { stderr: "fatal: Remote branch release not found in upstream origin" },
       "release",
@@ -485,4 +503,128 @@ test("classifyGitSyncError returns specific Chinese messages without trailing pe
     assert.match(message, pattern);
     assert.equal(/[。.]$/.test(message), false, `Trailing period in: ${message}`);
   }
+});
+
+test("isRetryableNetworkError retries timeouts and proxy stalls without retrying auth or missing refs", () => {
+  assert.equal(isRetryableNetworkError({ killed: true }), true);
+  assert.equal(isRetryableNetworkError({ code: "ETIMEDOUT" }), true);
+  assert.equal(
+    isRetryableNetworkError({
+      stderr:
+        "error: Operation too slow. Less than 1024 bytes/sec transferred the last 20 seconds",
+    }),
+    true,
+  );
+  assert.equal(
+    isRetryableNetworkError({
+      stderr: "fatal: unable to access: Failed to connect to 127.0.0.1 port 7897",
+    }),
+    true,
+  );
+  assert.equal(isRetryableNetworkError({ code: "ENOENT" }), false);
+  assert.equal(
+    isRetryableNetworkError({
+      code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+      killed: true,
+    }),
+    false,
+  );
+  assert.equal(
+    isRetryableNetworkError({
+      stderr: "fatal: Authentication failed for 'https://github.com/a/b.git'",
+    }),
+    false,
+  );
+  assert.equal(
+    isRetryableNetworkError({
+      stderr: "fatal: Remote branch nope not found in upstream origin",
+    }),
+    false,
+  );
+  assert.equal(
+    isRetryableNetworkError({
+      stderr: "remote: Repository not found.",
+    }),
+    false,
+  );
+});
+
+test("buildGitSyncFallbackAttempts refreshes stale proxy settings and falls back to direct", () => {
+  const repoUrl = "https://github.com/Niall-Young/Asky.git";
+  const sameProxy = buildGitSyncFallbackAttempts(
+    repoUrl,
+    { HTTPS_PROXY: "http://127.0.0.1:7897", PATH: "/usr/bin" },
+    { HTTPS_PROXY: "http://127.0.0.1:7897", https_proxy: "http://127.0.0.1:7897" },
+  );
+  assert.deepEqual(
+    sameProxy.map((item) => item.label),
+    ["retry", "direct"],
+  );
+  assert.equal(sameProxy[0].env.HTTPS_PROXY, "http://127.0.0.1:7897");
+  assert.equal(sameProxy[1].env.HTTPS_PROXY, undefined);
+
+  const staleProxyDisabled = buildGitSyncFallbackAttempts(
+    repoUrl,
+    { https_proxy: "http://127.0.0.1:7897", ALL_PROXY: "http://127.0.0.1:7897" },
+    {},
+  );
+  assert.deepEqual(
+    staleProxyDisabled.map((item) => item.label),
+    ["direct"],
+  );
+  assert.equal(staleProxyDisabled[0].env.https_proxy, undefined);
+  assert.equal(staleProxyDisabled[0].env.ALL_PROXY, undefined);
+
+  const proxyPortChanged = buildGitSyncFallbackAttempts(
+    repoUrl,
+    { HTTPS_PROXY: "http://127.0.0.1:7897" },
+    { HTTPS_PROXY: "http://127.0.0.1:7890", https_proxy: "http://127.0.0.1:7890" },
+  );
+  assert.deepEqual(
+    proxyPortChanged.map((item) => item.label),
+    ["system-proxy", "direct"],
+  );
+  assert.equal(proxyPortChanged[0].env.HTTPS_PROXY, "http://127.0.0.1:7890");
+  assert.equal(proxyPortChanged[1].env.HTTPS_PROXY, undefined);
+
+  const directToSystemProxy = buildGitSyncFallbackAttempts(
+    repoUrl,
+    { PATH: "/usr/bin" },
+    { HTTPS_PROXY: "http://127.0.0.1:7897" },
+  );
+  assert.deepEqual(
+    directToSystemProxy.map((item) => item.label),
+    ["system-proxy"],
+  );
+  assert.equal(directToSystemProxy[0].env.HTTPS_PROXY, "http://127.0.0.1:7897");
+
+  const loopback = buildGitSyncFallbackAttempts(
+    "https://127.0.0.1:8443/icons.git",
+    { PATH: "/usr/bin" },
+    { HTTPS_PROXY: "http://127.0.0.1:7897" },
+  );
+  assert.deepEqual(
+    loopback.map((item) => item.label),
+    ["retry"],
+  );
+});
+
+test("formatGitSyncDiagnostic includes phase metadata and redacts credentials", () => {
+  const token = "ghp_super_secret_token_12345";
+  const line = formatGitSyncDiagnostic(
+    "partial-checkout",
+    {
+      code: "ETIMEDOUT",
+      killed: true,
+      stderr: `fatal: unable to access 'https://oauth2:${token}@github.com/a/b.git/': Authorization: Basic abcdef12345 Operation timed out`,
+    },
+    21450,
+    [token],
+  );
+  assert.match(line, /partial-checkout/);
+  assert.match(line, /21450ms/);
+  assert.match(line, /code=ETIMEDOUT/);
+  assert.match(line, /killed=true/);
+  assert.equal(line.includes(token), false);
+  assert.equal(line.includes("abcdef12345"), false);
 });
