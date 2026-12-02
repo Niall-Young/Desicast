@@ -29,11 +29,11 @@ export class IconService {
   constructor(
     directory: string,
     readonly secrets: SecretStore,
-    fetcher: typeof fetch = fetch,
+    private readonly fetcher?: typeof fetch,
     publicApi?: string,
   ) {
     this.store = new Store(directory);
-    this.publicLibrary = new PublicLibrary(this.store, fetcher, publicApi);
+    this.publicLibrary = new PublicLibrary(this.store, this.fetcher, publicApi);
   }
   async sources() {
     return Promise.all(
@@ -338,7 +338,11 @@ export class IconService {
         icons: [...teamPage, ...result.icons.filter(isEligible)],
         total: team.length + result.total,
       };
-    } catch {
+    } catch (error) {
+      console.warn(
+        `[DesiCast] 公共图库检索失败 (${query || input.collection || "featured"}):`,
+        error instanceof Error ? error.message : String(error),
+      );
       return {
         icons: eligible.slice(offset, offset + limit),
         total: eligible.length,
@@ -369,6 +373,7 @@ export class IconService {
     const model = new VisionModel(
       settings.model,
       await this.secrets.get(this.modelSecret(settings.model)),
+      this.fetcher,
     );
     const description = await model.describe(input.dataUrl);
     const keywords = description.keywords;
@@ -382,9 +387,9 @@ export class IconService {
     ];
     const groups: Icon[][] = [];
     let failedQueries = 0;
-    for (let start = 0; start < queries.length; start += 3) {
+    for (let start = 0; start < queries.length; start += 2) {
       const batch = await Promise.all(
-        queries.slice(start, start + 3).map(async (query) => {
+        queries.slice(start, start + 2).map(async (query) => {
           const result = await this.searchIcons(
             {
               query,
@@ -450,6 +455,7 @@ export class IconService {
     const model = new VisionModel(
       config,
       draft ? draft.apiKey : await this.secrets.get(this.modelSecret(config)),
+      this.fetcher,
     );
     // A real image-input request checks vision capability, not just model listing.
     const sharp = (await import("sharp")).default;

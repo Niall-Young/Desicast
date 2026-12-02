@@ -9,6 +9,7 @@ import {
   Tray,
   Menu,
   nativeImage,
+  net,
 } from "electron";
 import { join, resolve, sep } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -391,9 +392,15 @@ async function bootstrap() {
           session: process.env.DESICAST_DEV_SESSION,
         }),
       );
+    const electronFetch = ((input, init) =>
+      net.fetch(
+        input as Parameters<typeof net.fetch>[0],
+        init as Parameters<typeof net.fetch>[1],
+      )) as typeof fetch;
     service = new IconService(
       dataDirectory,
       testMode ? new MemorySecrets() : new KeychainSecrets(),
+      testMode ? fetch : electronFetch,
     );
     ipcMain.handle("desicast:call", async (event, method, input) => {
       if (

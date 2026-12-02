@@ -89,13 +89,44 @@ const featured = [
   "cloud",
 ];
 
+const DEFAULT_PUBLIC_API_HOSTS = [
+  "https://api.iconify.design",
+  "https://api.simplesvg.com",
+  "https://api.unisvg.com",
+] as const;
+
 export class PublicLibrary {
   constructor(
     private store: Store,
     private fetcher: typeof fetch = fetch,
-    private baseUrl = "https://api.iconify.design",
+    private baseUrl: string = DEFAULT_PUBLIC_API_HOSTS[0],
   ) {}
   private directoryRequest?: Promise<Collection[]>;
+  private isRetryableStatus(status: number) {
+    return status === 408 || status === 429 || status >= 500;
+  }
+  private async request(path: string, timeoutMs: number): Promise<Response> {
+    const targets =
+      this.baseUrl === DEFAULT_PUBLIC_API_HOSTS[0]
+        ? DEFAULT_PUBLIC_API_HOSTS
+        : [this.baseUrl, this.baseUrl];
+    let lastError: unknown;
+    let lastResponse: Response | undefined;
+    for (const host of targets) {
+      try {
+        const response = await this.fetcher(`${host}${path}`, {
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (response.ok || !this.isRetryableStatus(response.status))
+          return response;
+        lastResponse = response;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (lastResponse) return lastResponse;
+    throw lastError ?? new Error("公共图库请求失败");
+  }
   private async prefetch(ids: string[]) {
     const collections = await this.collections();
     const groups = new Map<string, string[]>();
@@ -115,9 +146,9 @@ export class PublicLibrary {
     // transforms through Iconify's renderer. Existing SVG retrieval is fallback.
     for (const [prefix, names] of groups) {
       try {
-        const response = await this.fetcher(
-          `${this.baseUrl}/${prefix}.json?${new URLSearchParams({ icons: [...new Set(names)].join(",") })}`,
-          { signal: AbortSignal.timeout(15_000) },
+        const response = await this.request(
+          `/${prefix}.json?${new URLSearchParams({ icons: [...new Set(names)].join(",") })}`,
+          15_000,
         );
         if (!response.ok) continue;
         const data = (await response.json()) as Parameters<
@@ -181,10 +212,9 @@ export class PublicLibrary {
     if (!force && cached.time > Date.now() - 86_400_000)
       return this.withChanges(cached.items);
     try {
-      const response = await this.fetcher(`${this.baseUrl}/collections`, {
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) throw new Error("图库目录不可用");
+      const response = await this.request("/collections", 15_000);
+      if (!response.ok)
+        throw new Error(`图库目录不可用（HTTP ${response.status}）`);
       const data = (await response.json()) as Record<
         string,
         {
@@ -197,9 +227,7 @@ export class PublicLibrary {
       >;
       let modificationTimes: Record<string, number> = {};
       try {
-        const modified = await this.fetcher(`${this.baseUrl}/last-modified`, {
-          signal: AbortSignal.timeout(15_000),
-        });
+        const modified = await this.request("/last-modified", 15_000);
         if (modified.ok)
           modificationTimes = (await modified.json()).lastModified ?? {};
       } catch {
@@ -293,11 +321,9 @@ export class PublicLibrary {
     const collections = await this.collections(),
       collection = collections.find((item) => item.id === prefix);
     if (!collection) throw new Error("图标集不存在");
-    const response = await this.fetcher(
-      `${this.baseUrl}/${prefix}/${name}.svg`,
-      { signal: AbortSignal.timeout(15_000) },
-    );
-    if (!response.ok) throw new Error(`图标获取失败：${prefix}:${name}`);
+    const response = await this.request(`/${prefix}/${name}.svg`, 15_000);
+    if (!response.ok)
+      throw new Error(`图标获取失败：${prefix}:${name}（HTTP ${response.status}）`);
     const svg = sanitizeSvg(await response.text());
     const icon: Icon = {
       id,
@@ -333,11 +359,12 @@ export class PublicLibrary {
         { time: number; names: string[] } | undefined
       >(key, undefined);
       if (!index || index.time < Date.now() - 86_400_000) {
-        const response = await this.fetcher(
-          `${this.baseUrl}/collection?prefix=${encodeURIComponent(collection)}`,
-          { signal: AbortSignal.timeout(20_000) },
+        const response = await this.request(
+          `/collection?prefix=${encodeURIComponent(collection)}`,
+          20_000,
         );
-        if (!response.ok) throw new Error("无法获取图库图标目录");
+        if (!response.ok)
+          throw new Error(`无法获取图库图标目录（HTTP ${response.status}）`);
         const data = (await response.json()) as {
           uncategorized?: string[];
           categories?: Record<string, string[]>;
@@ -360,15 +387,15 @@ export class PublicLibrary {
       });
       if (collection) params.set("prefix", collection);
       else params.set("prefixes", prefixes.join(","));
-      const response = await this.fetcher(`${this.baseUrl}/search?${params}`, {
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!response.ok) throw new Error("公共图标搜索失败");
+      const response = await this.request(`/search?${params}`, 20_000);
+      if (!response.ok)
+        throw new Error(`公共图标搜索失败（HTTP ${response.status}）`);
       const data = (await response.json()) as {
-        icons: string[];
+        icons?: string[];
         total?: number;
       };
-      ids = data.icons
+      const rawIcons = Array.isArray(data.icons) ? data.icons : [];
+      ids = rawIcons
         .filter((id) =>
           collection
             ? id.split(":")[0] === collection
@@ -376,8 +403,8 @@ export class PublicLibrary {
         )
         .map((id) => `public:${id}`);
       total =
-        Math.min(data.total ?? data.icons.length, 999) -
-        (data.icons.length - ids.length);
+        Math.min(data.total ?? rawIcons.length, 999) -
+        (rawIcons.length - ids.length);
     }
     const page = ids.slice(offset, offset + limit),
       icons: Icon[] = [];

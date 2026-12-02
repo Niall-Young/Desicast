@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { IconService } from "../src/core/service";
 import { MemorySecrets } from "../src/core/secrets";
 import { VisionModel } from "../src/core/model";
+import { PublicLibrary } from "../src/core/public";
+import { Store } from "../src/core/store";
 import type { Icon } from "../src/core/types";
 
 const icon: Icon = {
@@ -84,5 +86,64 @@ test("Visual retrieval distinguishes partial failures, cached fallback and no ca
         await rm(directory, { recursive: true, force: true });
       }
     });
+  }
+});
+
+test("PublicLibrary fails over to Iconify backup mirrors on transient errors", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-failover-"));
+  const store = new Store(directory);
+  const requests: string[] = [];
+  const library = new PublicLibrary(store, (async (url) => {
+    const address = String(url);
+    requests.push(address);
+    if (address.startsWith("https://api.iconify.design/search?"))
+      return new Response("rate limited", { status: 429 });
+    if (address.startsWith("https://api.simplesvg.com/search?"))
+      throw new Error("connection reset");
+    if (address.startsWith("https://api.unisvg.com/search?"))
+      return Response.json({ icons: ["lucide:search"], total: 1 });
+    if (address.endsWith("/collections"))
+      return Response.json({
+        lucide: { name: "Lucide", total: 100, license: { spdx: "ISC" } },
+      });
+    if (address.endsWith("/last-modified"))
+      return Response.json({ lastModified: { lucide: 1 } });
+    return new Response(icon.svg, { status: 200 });
+  }) as typeof fetch);
+  try {
+    const result = await library.search("clip", "lucide", 12, 0);
+    assert.equal(result.icons.length, 1);
+    assert.equal(result.icons[0].id, "public:lucide:search");
+    assert.deepEqual(
+      requests.filter((url) => url.includes("/search?")).map((url) => new URL(url).origin),
+      [
+        "https://api.iconify.design",
+        "https://api.simplesvg.com",
+        "https://api.unisvg.com",
+      ],
+    );
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("PublicLibrary does not retry non-retryable 4xx search errors", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-noretry-"));
+  const store = new Store(directory);
+  let attempts = 0;
+  const library = new PublicLibrary(store, (async () => {
+    attempts++;
+    return new Response("bad request", { status: 400 });
+  }) as typeof fetch);
+  try {
+    await assert.rejects(
+      library.search("clip", "lucide", 12, 0),
+      /HTTP 400/,
+    );
+    assert.equal(attempts, 1);
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });
