@@ -95,7 +95,8 @@
   width: 160px;
   flex: 0 0 160px;
 }
-.settings-sections .settings-content {
+.settings-sections .settings-content,
+.settings-sections .settings-content.wide {
   width: 100%;
   max-width: none;
   margin: 0;
