@@ -103,7 +103,7 @@ export function LibraryMark({
   library: Pick<PublicLibraryEntry, "id" | "name" | "mark" | "darkMark">;
   card?: boolean;
 }) {
-  const mark = card ? cardMarks[library.id] : library.mark;
+  const mark = card ? (cardMarks[library.id] ?? library.mark) : library.mark;
   if (!mark) {
     return (
       <span

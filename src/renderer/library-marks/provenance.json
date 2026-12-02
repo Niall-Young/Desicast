@@ -38,5 +38,230 @@
     "url": "https://raw.githubusercontent.com/Iconscout/unicons/v4.2.0/svg/line/cube.svg",
     "sha256": "671f695ed3aa614b75f26dde5fe7ff12533add994192ff978b44159c7c298579",
     "usage": "official library artwork (cube), provisional brand fallback"
+  },
+  "heroicons": {
+    "url": "https://raw.githubusercontent.com/tailwindlabs/heroicons/master/.github/logo-light.svg",
+    "sha256": "8ce21dcb4c835e85942725ecbd57f7cc20e3f4f94f4145890cecc9dcfaef2893",
+    "usage": "official brand mark (shield extracted from official Heroicons logo)"
+  },
+  "material-symbols": {
+    "url": "https://api.iconify.design/simple-icons/materialdesign.svg",
+    "sha256": "5bb5468d624ea22ae1aced75e3b37eb3d00d07e6bbc7ac03849be49f535d4d02",
+    "usage": "official Material Design emblem on Google Material Blue rounded badge"
+  },
+  "ph": {
+    "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/duotone/phosphor-logo-duotone.svg",
+    "sha256": "b78bdc5917282a8d9cff6a526721132ecfc3a02f49773b842cc4dc3703164882",
+    "usage": "official Phosphor logo mark on official Phosphor lime badge"
+  },
+  "solar": {
+    "url": "https://api.iconify.design/solar/sun-bold-duotone.svg",
+    "sha256": "9c3545e0e9484f285c8228bc3e398441e15aa646562e728f0527b528b1191cae",
+    "usage": "official Solar Icons sun emblem"
+  },
+  "hugeicons": {
+    "url": "https://hugeicons.com/assets/logo/black.svg",
+    "sha256": "7436236d7f4cfb4141ad364e3e2cbff3daad9179afcc88f35fb9317c7ecc58cc",
+    "usage": "official brand mark (emblem extracted from official Hugeicons logo)"
+  },
+  "hugeicons-dark": {
+    "url": "https://hugeicons.com/assets/logo/black.svg",
+    "sha256": "59730193372dc1f5466dd819931274d6cf995f3d95497b0bf001fe519b6f7ceb",
+    "usage": "official brand mark (emblem extracted from official Hugeicons logo) (dark theme variant)"
+  },
+  "iconoir": {
+    "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/main/icons/regular/iconoir.svg",
+    "sha256": "ebc53404822e827704a8b3ab9f884bb35a4db0bc2b804b0422461caa7b2b5d6d",
+    "usage": "official Iconoir brand mark"
+  },
+  "iconoir-dark": {
+    "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/main/icons/regular/iconoir.svg",
+    "sha256": "66e697655f0c82b1d6150c016e947b1cd93f31d9da8ca3f281bec23fc0a3e192",
+    "usage": "official Iconoir brand mark (dark theme variant)"
+  },
+  "mdi": {
+    "url": "https://pictogrammers.com/images/libraries/mdi.svg",
+    "sha256": "134f6eda5c6a7698b7631871a2b02793964d26abf1300e81142e7e304a407cf6",
+    "usage": "official Pictogrammers Material Design Icons brand mark"
+  },
+  "fluent": {
+    "url": "https://api.iconify.design/fluent/fluent-24-filled.svg",
+    "sha256": "f9979274b7f139ccbbf66b8fc0cad728f1d08df91f065c0e2f7d9600d03ddd01",
+    "usage": "official Microsoft Fluent UI emblem"
+  },
+  "carbon": {
+    "url": "https://api.iconify.design/carbon/carbon.svg",
+    "sha256": "25b09872684a2a68b4a9c0a67433cdd30970d757ac1c460aa7f957bcc80cbe12",
+    "usage": "official IBM Carbon Design System emblem"
+  },
+  "carbon-dark": {
+    "url": "https://api.iconify.design/carbon/carbon.svg",
+    "sha256": "0a51d8c1d3de78f0cf0b3476577a21e4ac725c7fbd8fe0a3b2e806ec0d19b5ef",
+    "usage": "official IBM Carbon Design System emblem (dark theme variant)"
+  },
+  "bi": {
+    "url": "https://api.iconify.design/logos/bootstrap.svg",
+    "sha256": "4ab876e8cb1cee1c00acc3e25c1bf6679a1de61ae087cf4df793381dc1d93032",
+    "usage": "official Bootstrap brand mark"
+  },
+  "ant-design": {
+    "url": "https://api.iconify.design/logos/ant-design.svg",
+    "sha256": "5e758f4fae9bbb6b8b59cb6ad9fbe7a54ceae261c207a6f1fb0070742497f649",
+    "usage": "official Ant Design brand mark"
+  },
+  "ion": {
+    "url": "https://api.iconify.design/logos/ionic-icon.svg",
+    "sha256": "01f0d2bbb3a4bbe7f1fda7a5626339122b7f122dab180d964ac13edc1aa7e1e1",
+    "usage": "official Ionic / Ionicons brand mark"
+  },
+  "feather": {
+    "url": "https://api.iconify.design/feather/feather.svg",
+    "sha256": "ec544389410280398950b0ba797e612000356899138b0261cc8afaa4b9453f44",
+    "usage": "official Feather Icons emblem"
+  },
+  "feather-dark": {
+    "url": "https://api.iconify.design/feather/feather.svg",
+    "sha256": "e222759d452ef6983d32814bfdc51627edcc1482418d23bc7495562a3ce01975",
+    "usage": "official Feather Icons emblem (dark theme variant)"
+  },
+  "radix-icons": {
+    "url": "https://www.radix-ui.com/favicon-black.svg",
+    "sha256": "667e65c1bbebaf6f4eef4a492b10a9e5efeffddeb177a173584732124d882cd4",
+    "usage": "official Radix UI brand mark"
+  },
+  "radix-icons-dark": {
+    "url": "https://www.radix-ui.com/favicon-black.svg",
+    "sha256": "db6c98a82af065ff467721cd8c3e089d17ab336092444e4526539c21f2ecd112",
+    "usage": "official Radix UI brand mark (dark theme variant)"
+  },
+  "octicon": {
+    "url": "https://api.iconify.design/logos/github-icon.svg",
+    "sha256": "531a73bdead15ae452dc9d20e3e4f1574cd7a2718bf0d9b6ee9b2ee6ced211ae",
+    "usage": "official GitHub Octicons brand mark"
+  },
+  "octicon-dark": {
+    "url": "https://api.iconify.design/logos/github-icon.svg",
+    "sha256": "251ebe23694fc16f2c70e4f3f36e46fa9f6f44d486d138c1ebebe796968ed2a6",
+    "usage": "official GitHub Octicons brand mark (dark theme variant)"
+  },
+  "fa": {
+    "url": "https://api.iconify.design/logos/font-awesome.svg",
+    "sha256": "ec13fb863ec05f29c156a4f83ac60f17532e2e6b829059f57d3b42c4d652cb09",
+    "usage": "official Font Awesome brand mark"
+  },
+  "fa-dark": {
+    "url": "https://api.iconify.design/logos/font-awesome.svg",
+    "sha256": "5cfb65fe5dfce5793f239390add331e3c385a7d3e5f56a2d6850ef05c007ae83",
+    "usage": "official Font Awesome brand mark (dark theme variant)"
+  },
+  "bx": {
+    "url": "https://cdn.boxicons.com/logo.svg",
+    "sha256": "83829099adc4767334ec48259061e9679ffa3ea4b17975d3920e4b3a01b9f8c8",
+    "usage": "official Boxicons brand mark (pure SVG gradient replacing foreignObject)"
+  },
+  "majesticons": {
+    "url": "https://api.iconify.design/majesticons/crown.svg",
+    "sha256": "66ddb6211d52de3224fd01bb949b9cde679fc31f220e082497f177a205e682b4",
+    "usage": "official Majesticons crown emblem"
+  },
+  "tdesign": {
+    "url": "https://raw.githubusercontent.com/Tencent/tdesign/main/packages/site-components/src/images/tdesign-logo.svg",
+    "sha256": "8f42965acafacd5d12a27f62b9dab7009a695d88071a8b9b8b703c3f0d4dbf2b",
+    "usage": "official Tencent TDesign brand mark"
+  },
+  "proicons": {
+    "url": "https://raw.githubusercontent.com/ProCode-Software/proicons/main/.github/images/logo_light.svg",
+    "sha256": "b41a05f947c34dfbb5629d28d95935ac184d3e46bc54b14d16f278dfee375ce4",
+    "usage": "official ProIcons light and dark brand marks"
+  },
+  "proicons-dark": {
+    "url": "https://raw.githubusercontent.com/ProCode-Software/proicons/main/.github/images/logo_light.svg",
+    "sha256": "1c2c5a3b3c71edbfa07dc9943f516a0f921e3a449c684799a61c5df93609a28d",
+    "usage": "official ProIcons light and dark brand marks (dark theme variant)"
+  },
+  "mynaui": {
+    "url": "https://mynaui.com/favicon.svg",
+    "sha256": "16540cd78ca0090673197e56c4455d8a430733e01b45622b3ae742dbfa7419d4",
+    "usage": "official MynaUI brand mark"
+  },
+  "mynaui-dark": {
+    "url": "https://mynaui.com/favicon.svg",
+    "sha256": "c32fc72cbef8b4ffd50de021d710833b1f86bf15b1bd245b91063236b193605c",
+    "usage": "official MynaUI brand mark (dark theme variant)"
+  },
+  "si": {
+    "url": "https://sargamicons.com/brand.svg",
+    "sha256": "a766371115cb81479954630b6321f43bb0834d4543e1e82d7ac32efa8d4bdc07",
+    "usage": "official Sargam Icons brand mark"
+  },
+  "si-dark": {
+    "url": "https://sargamicons.com/brand.svg",
+    "sha256": "b133ef9c2e7d76561536bc0b421fe9fb9005e7f46a2e618380d4b3a21a47536a",
+    "usage": "official Sargam Icons brand mark (dark theme variant)"
+  },
+  "simple-icons": {
+    "url": "https://api.iconify.design/simple-icons/simpleicons.svg",
+    "sha256": "8d7bed992ce92ed7d7bfa18b2319e70a6b174eb76c4e0ded957cab2cddc16080",
+    "usage": "official Simple Icons brand mark"
+  },
+  "simple-icons-dark": {
+    "url": "https://api.iconify.design/simple-icons/simpleicons.svg",
+    "sha256": "18cbc1b5e48bd41a6f26aee561df6621cf9076d5642894099c4c72e0c9de54c7",
+    "usage": "official Simple Icons brand mark (dark theme variant)"
+  },
+  "logos": {
+    "url": "https://api.iconify.design/logos/svg.svg",
+    "sha256": "52dca18e78c56f4e7e8f2e576bf4733946ab46c393f7f83d9bd070a013ec4f37",
+    "usage": "official SVG Logos emblem"
+  },
+  "fluent-emoji": {
+    "url": "https://api.iconify.design/fluent-emoji/grinning-face-with-smiling-eyes.svg",
+    "sha256": "b4c7a3378509b62ba0c3896310a8e8d229fc7973630d09e212e109639ed310ac",
+    "usage": "official Fluent Emoji representative emblem"
+  },
+  "fluent-emoji-flat": {
+    "url": "https://api.iconify.design/fluent-emoji-flat/grinning-face-with-smiling-eyes.svg",
+    "sha256": "72234903901b304c8b717130e37c5e738aabe69a0d58f48c5342d1b60b129bc2",
+    "usage": "official Fluent Emoji Flat representative emblem"
+  },
+  "noto": {
+    "url": "https://api.iconify.design/noto/artist-palette.svg",
+    "sha256": "278a3b6c737b5512cf2e0ba43e0ed08511c16bfedd07621c4d0979b1eaabcaea",
+    "usage": "official Noto Emoji representative emblem"
+  },
+  "twemoji": {
+    "url": "https://api.iconify.design/twemoji/sparkles.svg",
+    "sha256": "27304767c57b617b02c3b639067792edb650b2f51c16cea406d1d54e18ffac91",
+    "usage": "official Twemoji representative emblem"
+  },
+  "icon-park": {
+    "url": "https://lf-iconpark-cdn-cn.bytetos.com/obj/iconpark-site/bydesign/iconparksite/logo.svg",
+    "sha256": "9afb26effba622940080adcddbf6704a476166720bf5f6f70948ff9295112eac",
+    "usage": "official ByteDance IconPark brand mark"
+  },
+  "flowbite": {
+    "url": "https://flowbite.com/docs/images/logo.svg",
+    "sha256": "74ca7b4c8aded4edfa9d79a714ee0fa527c1beacd26740c9b1f098088eb86148",
+    "usage": "official Flowbite brand mark"
+  },
+  "vscode-icons": {
+    "url": "https://api.iconify.design/logos/visual-studio-code.svg",
+    "sha256": "2b7533087046f976b9a5afcebe8cc582b53e4c1cd382441e87548020302b5448",
+    "usage": "official Visual Studio Code brand mark"
+  },
+  "openmoji": {
+    "url": "https://openmoji.org/favicons/favicon.svg",
+    "sha256": "75cdaa6b348b334b66c781b2114f7a294649903e600ac4aa4a5f1464d34630d3",
+    "usage": "official OpenMoji brand mark"
+  },
+  "streamline": {
+    "url": "https://api.iconify.design/streamline-color/paint-palette.svg",
+    "sha256": "22f8b0185e03edd5ecdd5a2b1cee5774ca387266a772d42fc5b6c44c8153e06d",
+    "usage": "official Streamline color representative emblem"
+  },
+  "prime": {
+    "url": "https://api.iconify.design/simple-icons/primeng.svg",
+    "sha256": "072f4f1cb77061010a0e361151550e0aab2886db87e18e0441dfc317c084be28",
+    "usage": "official Prime emblem"
   }
 }

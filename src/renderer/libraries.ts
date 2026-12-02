@@ -1,13 +1,7 @@
-import lucide from "./design-assets/lucide-row.svg?url";
-import lucideDark from "./library-marks/lucide-dark.svg?url";
-import tabler from "./design-assets/tabler-row.svg?url";
-import unicons from "./design-assets/unicons-row.svg?url";
-import mingcute from "./design-assets/mingcute-row.svg?url";
-import material from "./design-assets/material-row.svg?url";
-import eva from "./design-assets/eva-row.svg?url";
 import type { Collection, LibraryChanges } from "../core/types";
 import type { LibraryPreferences } from "../core/library-management";
 import { publicSearchCollections } from "../core/search-scope";
+import { resolvePublicLibraryMark } from "./library-marks";
 import { libraryMonogram } from "./public-catalog";
 
 export { libraryMonogram };
@@ -20,16 +14,13 @@ export interface PublicLibraryEntry {
   isDefault: boolean;
 }
 
-const libraryArtwork: Record<
-  string,
-  { name: string; mark: string; darkMark?: string }
-> = {
-  lucide: { name: "Lucide", mark: lucide, darkMark: lucideDark },
-  tabler: { name: "Tabler Icons", mark: tabler },
-  uil: { name: "Unicons", mark: unicons },
-  mingcute: { name: "MingCute", mark: mingcute },
-  ic: { name: "Material Icons", mark: material },
-  eva: { name: "Eva Icons", mark: eva },
+const defaultLibraryNames: Record<string, string> = {
+  lucide: "Lucide",
+  tabler: "Tabler Icons",
+  uil: "Unicons",
+  mingcute: "MingCute",
+  ic: "Material Icons",
+  eva: "Eva Icons",
 };
 
 const defaultPublicSet = new Set<string>(publicSearchCollections);
@@ -41,7 +32,8 @@ export function isDefaultPublicLibraryId(id: string): boolean {
 export const defaultLibraries: PublicLibraryEntry[] =
   publicSearchCollections.map((id) => ({
     id,
-    ...libraryArtwork[id],
+    name: defaultLibraryNames[id] ?? id,
+    ...resolvePublicLibraryMark(id),
     isDefault: true,
   }));
 
@@ -50,13 +42,13 @@ export function resolvePublicLibrary(
   collections: readonly Collection[] = [],
   preferredName?: string,
 ): PublicLibraryEntry {
-  const builtin = libraryArtwork[id];
-  if (builtin) {
+  const artwork = resolvePublicLibraryMark(id);
+  const isDefault = defaultPublicSet.has(id);
+  if (isDefault) {
     return {
       id,
-      name: preferredName ?? builtin.name,
-      mark: builtin.mark,
-      darkMark: builtin.darkMark,
+      name: preferredName ?? defaultLibraryNames[id] ?? id,
+      ...artwork,
       isDefault: true,
     };
   }
@@ -64,6 +56,7 @@ export function resolvePublicLibrary(
   return {
     id,
     name: preferredName ?? metadata?.name ?? id,
+    ...artwork,
     isDefault: false,
   };
 }

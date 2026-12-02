@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/core/store";
+import { sanitizeSvg } from "../src/core/svg";
 import { IconService } from "../src/core/service";
 import { MemorySecrets } from "../src/core/secrets";
 import { publicSearchCollections } from "../src/core/search-scope";
@@ -413,5 +415,71 @@ test("new public library Chinese UI copy never ends with a full stop", async () 
         `${relativePath} contains Chinese copy ending with a full stop: ${text}`,
       );
     }
+  }
+});
+
+test("bundled public library marks cover every featured library, sanitize cleanly, and match provenance", async () => {
+  const marksDir = join(process.cwd(), "src/renderer/library-marks");
+  const provenance = JSON.parse(
+    await readFile(join(marksDir, "provenance.json"), "utf8"),
+  ) as Record<string, { url: string; sha256: string; usage: string }>;
+
+  const files = (await readdir(marksDir)).filter((name) => name.endsWith(".svg"));
+  assert.ok(files.length >= 40, "expected bundled marks for all featured libraries");
+
+  const legacyUnnormalized = new Set([
+    "eva.svg",
+    "lucide.svg",
+    "lucide-dark.svg",
+    "material.svg",
+    "mingcute.svg",
+    "ri.svg",
+    "tabler.svg",
+    "uil.svg",
+  ]);
+
+  for (const file of files) {
+    const key = file.replace(/\.svg$/, "");
+    const raw = await readFile(join(marksDir, file), "utf8");
+    assert.ok(provenance[key], `missing provenance entry for ${file}`);
+    const digest = createHash("sha256").update(raw).digest("hex");
+    assert.equal(
+      digest,
+      provenance[key].sha256,
+      `sha256 mismatch in provenance.json for ${file}`,
+    );
+    if (!legacyUnnormalized.has(file)) {
+      const cleaned = sanitizeSvg(raw);
+      assert.ok(cleaned.includes("<svg"), `${file} failed SVG sanitization`);
+      assert.match(
+        raw,
+        /viewBox="0 0 16 16"/,
+        `${file} should be normalized to a 16x16 viewBox`,
+      );
+    }
+  }
+
+  const catalogSource = await readFile(
+    join(process.cwd(), "src/renderer/public-catalog.ts"),
+    "utf8",
+  );
+  const featuredBlock = catalogSource.match(
+    /const featuredPublicOrder = \[([\s\S]*?)\] as const;/,
+  );
+  assert.ok(featuredBlock, "featuredPublicOrder declaration should exist");
+  const featuredIds = [...featuredBlock[1].matchAll(/"([a-z0-9-]+)"/g)].map(
+    (match) => match[1],
+  );
+  const marksSource = await readFile(
+    join(process.cwd(), "src/renderer/library-marks.ts"),
+    "utf8",
+  );
+  for (const id of featuredIds) {
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.match(
+      marksSource,
+      new RegExp(`(?:"${escaped}"|\\b${escaped})\\s*:`),
+      `featured library "${id}" is missing a brand mark mapping in library-marks.ts`,
+    );
   }
 });

@@ -25,6 +25,7 @@ import { LibraryMark } from "./design";
 import {
   buildActivePublicLibraries,
   isDefaultPublicLibraryId,
+  resolvePublicLibrary,
 } from "./libraries";
 import {
   filterAndSortPublicCatalog,
@@ -537,6 +538,11 @@ function PublicCatalogCard({
     collection.category ? formatPublicCategory(collection.category) : undefined,
   ].filter(Boolean);
 
+  const libraryEntry = useMemo(
+    () => resolvePublicLibrary(collection.id, [collection]),
+    [collection],
+  );
+
   return (
     <article
       ref={cardRef}
@@ -546,6 +552,7 @@ function PublicCatalogCard({
       <div className="public-catalog-card-header">
         <div className="public-catalog-card-title-group">
           <div className="public-catalog-card-title-row">
+            <LibraryMark library={libraryEntry} />
             <h4 title={collection.name}>{collection.name}</h4>
             {collection.palette && (
               <span className="public-catalog-chip">多色</span>
