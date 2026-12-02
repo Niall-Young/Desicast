@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
 import {
   VisualDropOverlay,
-  VisualSearchBar,
+  VisualReferenceTag,
   VisualSearchPopover,
 } from "./VisualSearch";
 import {
@@ -1223,12 +1223,30 @@ export function App() {
                     <SearchBox
                       ref={searchInput}
                       wrapperClassName="main-search"
+                      prefix={
+                        visionEnabled && reference ? (
+                          <VisualReferenceTag
+                            reference={reference}
+                            onClear={() => clearVisualSearch(true)}
+                          />
+                        ) : undefined
+                      }
                       size="md"
                       aria-label="搜索图标"
                       placeholder="搜索图标名称"
                       value={queryInput}
                       onValueChange={setQueryInput}
                       onKeyDown={(event) => {
+                        if (
+                          event.key === "Backspace" &&
+                          !queryInput &&
+                          reference &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          clearVisualSearch(true);
+                          return;
+                        }
                         if (
                           event.key !== "Enter" ||
                           event.nativeEvent.isComposing ||
@@ -1298,25 +1316,6 @@ export function App() {
                       }}
                     />
                   </div>
-                  {visionEnabled && reference && (
-                    <VisualSearchBar
-                      reference={reference}
-                      busy={busy}
-                      resultCount={result.icons.length}
-                      scopeLabel={heading}
-                      error={visionError}
-                      replaceOpen={visualPopoverOpen}
-                      onReplaceOpenChange={setVisualPopoverOpen}
-                      modelReady={modelReady}
-                      pasting={pastingClipboard}
-                      onPickFile={() => fileInput.current?.click()}
-                      onDropFile={(file) => void loadFile(file)}
-                      onPasteClipboard={() => void pasteFromClipboard()}
-                      onConfigureModel={() => openSettings("model")}
-                      onRetry={() => void searchImage(reference)}
-                      onClear={() => clearVisualSearch(true)}
-                    />
-                  )}
                   {result.warning && (
                     <div className="inline-warning" role="status">
                       {result.warning}
@@ -1379,30 +1378,42 @@ export function App() {
                       ) : iconsLoading ? null : (
                         <div className="empty-state">
                           <Glyph>
-                            {visionResult ? (
+                            {visionResult || visionError ? (
                               <PicAIRegular />
                             ) : (
                               <SearchRegular />
                             )}
                           </Glyph>
                           <h2>
-                            {visionResult
-                              ? "没有找到相似的图标"
-                              : activeSource?.kind === "repository"
-                                ? "这个仓库还没有匹配的图标"
-                                : "没有找到图标"}
+                            {visionError
+                              ? "以图搜图未完成"
+                              : visionResult
+                                ? "没有找到相似的图标"
+                                : activeSource?.kind === "repository"
+                                  ? "这个仓库还没有匹配的图标"
+                                  : "没有找到图标"}
                           </h2>
                           <p>
-                            {visionResult
-                              ? "可更换更清晰的参考图，或清除后改用关键词搜索"
-                              : activeSource?.kind === "repository"
-                                ? "同步仓库或试试其他关键词"
-                                : "试试英文关键词，或检查网络连接"}
+                            {visionError
+                              ? visionError
+                              : visionResult
+                                ? "可更换更清晰的参考图，或移除后改用关键词搜索"
+                                : activeSource?.kind === "repository"
+                                  ? "同步仓库或试试其他关键词"
+                                  : "试试英文关键词，或检查网络连接"}
                           </p>
-                          {visionResult ? (
+                          {visionResult || visionError ? (
                             <div className="empty-state-actions">
+                              {visionError && reference && (
+                                <Button
+                                  kind="filled"
+                                  onClick={() => void searchImage(reference)}
+                                >
+                                  重试
+                                </Button>
+                              )}
                               <Button
-                                kind="tonal"
+                                kind="ghost"
                                 onClick={() => setVisualPopoverOpen(true)}
                               >
                                 更换图片
@@ -1411,7 +1422,7 @@ export function App() {
                                 kind="plain"
                                 onClick={() => clearVisualSearch(true)}
                               >
-                                清除视觉搜索
+                                移除参考图
                               </Button>
                             </div>
                           ) : (

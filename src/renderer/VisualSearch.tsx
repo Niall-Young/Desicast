@@ -1,7 +1,7 @@
-import { useRef, useState, type DragEvent, type ReactElement } from "react";
+import { useState, type DragEvent } from "react";
+import { Button as TagButton } from "@base-ui/react/button";
 import {
   ClipboardRegular,
-  CloseRegular,
   PicAIRegular,
   Upload2Regular,
 } from "@mingcute/react/core-regular";
@@ -12,24 +12,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import imageTagClose from "./design-assets/image-tag/close.svg?url";
 import { hasDraggedFiles } from "./visual-search";
 import "./visual-search.css";
 
-type VisualSearchPickerProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  modelReady: boolean;
-  scopeLabel: string;
-  pasting: boolean;
-  onPickFile: () => void;
-  onDropFile: (file: File) => void;
-  onPasteClipboard: () => void;
-  onConfigureModel: () => void;
-};
-
-function VisualSearchPicker({
+export function VisualSearchPopover({
   open,
   onOpenChange,
+  active,
   modelReady,
   scopeLabel,
   pasting,
@@ -37,8 +27,18 @@ function VisualSearchPicker({
   onDropFile,
   onPasteClipboard,
   onConfigureModel,
-  trigger,
-}: VisualSearchPickerProps & { trigger: ReactElement }) {
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  active: boolean;
+  modelReady: boolean;
+  scopeLabel: string;
+  pasting: boolean;
+  onPickFile: () => void;
+  onDropFile: (file: File) => void;
+  onPasteClipboard: () => void;
+  onConfigureModel: () => void;
+}) {
   const [dragging, setDragging] = useState(false);
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -76,7 +76,19 @@ function VisualSearchPicker({
         onOpenChange(next);
       }}
     >
-      <PopoverTrigger render={trigger} />
+      <PopoverTrigger
+        render={
+          <IconButton
+            kind="plain"
+            size="md"
+            selected={active || open}
+            aria-label="以图搜图"
+            title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
+          >
+            <PicAIRegular size={16} aria-hidden="true" />
+          </IconButton>
+        }
+      />
       <PopoverContent
         side="bottom"
         align="end"
@@ -158,118 +170,29 @@ function VisualSearchPicker({
   );
 }
 
-export function VisualSearchPopover({
-  open,
-  onOpenChange,
-  active,
-  ...pickerProps
-}: VisualSearchPickerProps & { active: boolean }) {
-  const closedByPointerDown = useRef(false);
-
-  if (active) {
-    return (
-      <IconButton
-        kind="plain"
-        size="md"
-        selected
-        aria-label="以图搜图"
-        title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
-        onPointerDown={() => {
-          closedByPointerDown.current = open;
-        }}
-        onClick={() => {
-          if (closedByPointerDown.current) {
-            closedByPointerDown.current = false;
-            return;
-          }
-          onOpenChange(!open);
-        }}
-      >
-        <PicAIRegular size={16} aria-hidden="true" />
-      </IconButton>
-    );
-  }
-
-  return (
-    <VisualSearchPicker
-      open={open}
-      onOpenChange={onOpenChange}
-      {...pickerProps}
-      trigger={
-        <IconButton
-          kind="plain"
-          size="md"
-          selected={open}
-          aria-label="以图搜图"
-          title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
-        >
-          <PicAIRegular size={16} aria-hidden="true" />
-        </IconButton>
-      }
-    />
-  );
-}
-
-export function VisualSearchBar({
+export function VisualReferenceTag({
   reference,
-  busy,
-  resultCount,
-  scopeLabel,
-  error,
-  replaceOpen,
-  onReplaceOpenChange,
-  modelReady,
-  pasting,
-  onPickFile,
-  onDropFile,
-  onPasteClipboard,
-  onConfigureModel,
-  onRetry,
   onClear,
 }: {
   reference: string;
-  busy: boolean;
-  resultCount: number;
-  scopeLabel: string;
-  error?: string;
-  replaceOpen: boolean;
-  onReplaceOpenChange: (open: boolean) => void;
-  modelReady: boolean;
-  pasting: boolean;
-  onPickFile: () => void;
-  onDropFile: (file: File) => void;
-  onPasteClipboard: () => void;
-  onConfigureModel: () => void;
-  onRetry: () => void;
   onClear: () => void;
 }) {
-  const statusText = busy
-    ? "正在匹配相似图标"
-    : error
-      ? "以图搜图未完成"
-      : resultCount > 0
-        ? `找到 ${resultCount} 个相似图标`
-        : "未找到相似图标";
-
-  const metaText = error ? error : `以图搜图 · ${scopeLabel}`;
-
   return (
-    <div
-      className="visual-search-bar"
-      data-state={busy ? "loading" : error ? "error" : "ready"}
-      role="region"
-      aria-label="当前视觉搜索"
-    >
+    <span className="reference-tag">
       <Popover>
         <PopoverTrigger
           render={
             <button
               type="button"
-              className="visual-search-thumb"
+              className="reference-tag-preview"
               aria-label="预览参考图"
               title="点击查看参考图"
             >
-              <img src={reference} alt="图片搜索参考" />
+              <img
+                className="reference-tag-thumbnail"
+                src={reference}
+                alt="图片搜索参考"
+              />
             </button>
           }
         />
@@ -285,47 +208,15 @@ export function VisualSearchBar({
           <div className="visual-search-preview-caption">当前参考图</div>
         </PopoverContent>
       </Popover>
-
-      <div className="visual-search-summary">
-        <span className="visual-search-status">{statusText}</span>
-        <span className="visual-search-meta" title={metaText}>
-          {metaText}
-        </span>
-      </div>
-
-      <div className="visual-search-bar-actions">
-        {error && !busy && (
-          <Button kind="filled" size="sm" onClick={onRetry}>
-            重试
-          </Button>
-        )}
-        <VisualSearchPicker
-          open={replaceOpen}
-          onOpenChange={onReplaceOpenChange}
-          modelReady={modelReady}
-          scopeLabel={scopeLabel}
-          pasting={pasting}
-          onPickFile={onPickFile}
-          onDropFile={onDropFile}
-          onPasteClipboard={onPasteClipboard}
-          onConfigureModel={onConfigureModel}
-          trigger={
-            <Button kind="ghost" size="sm" selected={replaceOpen}>
-              更换图片
-            </Button>
-          }
-        />
-        <IconButton
-          kind="plain"
-          size="sm"
-          aria-label="清除视觉搜索"
-          title="退出以图搜图 (Esc)"
-          onClick={onClear}
-        >
-          <CloseRegular size={16} aria-hidden="true" />
-        </IconButton>
-      </div>
-    </div>
+      <TagButton
+        className="reference-tag-remove"
+        aria-label="移除参考图"
+        title="移除参考图 (Esc)"
+        onClick={onClear}
+      >
+        <img src={imageTagClose} alt="" width={16} height={16} />
+      </TagButton>
+    </span>
   );
 }
 
