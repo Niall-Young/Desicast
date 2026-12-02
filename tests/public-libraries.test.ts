@@ -20,6 +20,7 @@ import {
   filterAndSortPublicCatalog,
   formatPublicCategory,
   libraryMonogram,
+  publicCatalogStatusItems,
 } from "../src/renderer/public-catalog";
 import type { Collection } from "../src/core/types";
 
@@ -345,6 +346,32 @@ test("catalog filtering, sorting, active library resolution, and monograms work 
   assert.deepEqual(
     defaultBrowse.map((item) => item.id),
     ["ph", "fluent-emoji", "zebra-icons"],
+  );
+
+  // Status filter separates installed vs uninstalled collections (and keeps installed hidden items visible).
+  const activeIds = new Set(["ph", "legacy-old"]);
+  assert.deepEqual(
+    publicCatalogStatusItems.map((item) => item.label),
+    ["全部", "已安装", "未安装"],
+  );
+  assert.deepEqual(
+    filterAndSortPublicCatalog(catalog, { status: "all", activeIds }).map(
+      (item) => item.id,
+    ),
+    ["ph", "fluent-emoji", "zebra-icons", "legacy-old"],
+  );
+  assert.deepEqual(
+    filterAndSortPublicCatalog(catalog, { status: "installed", activeIds }).map(
+      (item) => item.id,
+    ),
+    ["ph", "legacy-old"],
+  );
+  assert.deepEqual(
+    filterAndSortPublicCatalog(catalog, {
+      status: "uninstalled",
+      activeIds,
+    }).map((item) => item.id),
+    ["fluent-emoji", "zebra-icons"],
   );
 
   // Explicit search surfaces hidden collections and matches author/category labels.

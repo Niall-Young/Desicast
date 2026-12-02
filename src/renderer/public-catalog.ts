@@ -2,6 +2,17 @@ import type { Collection } from "../core/types";
 
 export const PUBLIC_CATEGORY_OTHER = "__other__";
 
+export type PublicCatalogStatusFilter = "all" | "installed" | "uninstalled";
+
+export const publicCatalogStatusItems: {
+  value: PublicCatalogStatusFilter;
+  label: string;
+}[] = [
+  { value: "all", label: "全部" },
+  { value: "installed", label: "已安装" },
+  { value: "uninstalled", label: "未安装" },
+];
+
 export const publicCategoryLabels: Record<string, string> = {
   "UI 24px": "常用 UI（24px）",
   "UI 16px / 32px": "常用 UI（16px / 32px）",
@@ -121,19 +132,24 @@ export function filterAndSortPublicCatalog(
   options: {
     query?: string;
     category?: string;
+    status?: PublicCatalogStatusFilter;
     activeIds?: ReadonlySet<string>;
   } = {},
 ): Collection[] {
   const query = options.query?.trim().toLocaleLowerCase() ?? "";
   const category = options.category ?? "";
+  const status = options.status ?? "all";
   const activeIds = options.activeIds ?? new Set<string>();
 
   const matches = collections.filter((item) => {
+    const isActive = activeIds.has(item.id);
+    if (status === "installed" && !isActive) return false;
+    if (status === "uninstalled" && isActive) return false;
     if (
       item.hidden &&
       !query &&
       category !== "Archive / Unmaintained" &&
-      !activeIds.has(item.id)
+      !isActive
     ) {
       return false;
     }

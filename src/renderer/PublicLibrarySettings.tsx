@@ -27,9 +27,10 @@ import {
   isDefaultPublicLibraryId,
 } from "./libraries";
 import {
-  catalogCategoryItems,
   filterAndSortPublicCatalog,
   formatPublicCategory,
+  publicCatalogStatusItems,
+  type PublicCatalogStatusFilter,
 } from "./public-catalog";
 import { Select } from "./Select";
 import "./public-library-settings.css";
@@ -242,7 +243,8 @@ function AddPublicLibraryModal({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
+  const [statusFilter, setStatusFilter] =
+    useState<PublicCatalogStatusFilter>("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_CHUNK);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -278,24 +280,16 @@ function AddPublicLibraryModal({
   useEffect(() => {
     setVisibleCount(PAGE_CHUNK);
     bodyRef.current?.scrollTo({ top: 0 });
-  }, [query, category]);
-
-  const categoryItems = useMemo(
-    () => [
-      { value: "", label: "全部风格" },
-      ...catalogCategoryItems(collections),
-    ],
-    [collections],
-  );
+  }, [query, statusFilter]);
 
   const filtered = useMemo(
     () =>
       filterAndSortPublicCatalog(collections, {
         query,
-        category,
+        status: statusFilter,
         activeIds,
       }),
-    [collections, query, category, activeIds],
+    [collections, query, statusFilter, activeIds],
   );
 
   const displayed = filtered.slice(0, visibleCount);
@@ -361,12 +355,18 @@ function AddPublicLibraryModal({
             value={query}
             onValueChange={setQuery}
           />
-          <div className="public-catalog-category">
+          <div className="public-catalog-status">
             <Select
-              aria-label="筛选图标库风格"
-              items={categoryItems}
-              value={category}
-              onValueChange={(value) => setCategory(value ?? "")}
+              aria-label="筛选图标库状态"
+              items={publicCatalogStatusItems}
+              value={statusFilter}
+              onValueChange={(value) =>
+                setStatusFilter(
+                  value === "installed" || value === "uninstalled"
+                    ? value
+                    : "all",
+                )
+              }
             />
           </div>
           <IconButton
@@ -399,7 +399,13 @@ function AddPublicLibraryModal({
             </div>
           ) : !filtered.length ? (
             <div className="public-catalog-state-box" role="status">
-              <p>没有找到匹配的开源图标库，试试其他关键词或风格</p>
+              <p>
+                {!query.trim() && statusFilter === "installed"
+                  ? "当前没有已安装的开源图标库"
+                  : !query.trim() && statusFilter === "uninstalled"
+                    ? "所有开源图标库均已安装"
+                    : "没有找到匹配的开源图标库，试试其他关键词或筛选状态"}
+              </p>
             </div>
           ) : (
             <>
@@ -534,7 +540,7 @@ function PublicCatalogCard({
   return (
     <article
       ref={cardRef}
-      className={`public-catalog-card ${active ? "is-active" : ""}`}
+      className="public-catalog-card"
       data-testid={`catalog-card-${collection.id}`}
     >
       <div className="public-catalog-card-header">
@@ -552,29 +558,15 @@ function PublicCatalogCard({
         <div className="public-catalog-card-action">
           {active && isDefault ? (
             <StatusIndicator color="neutral">默认</StatusIndicator>
-          ) : active ? (
-            <div className="public-catalog-active-actions">
-              <StatusIndicator color="positive">已添加</StatusIndicator>
-              <Button
-                size="sm"
-                kind="plain"
-                color="negative"
-                loading={pending}
-                disabled={pending}
-                onClick={onRemove}
-              >
-                移除
-              </Button>
-            </div>
           ) : (
             <Button
               size="sm"
               kind="tonal"
               loading={pending}
               disabled={pending}
-              onClick={onAdd}
+              onClick={active ? onRemove : onAdd}
             >
-              添加
+              {active ? "移除" : "添加"}
             </Button>
           )}
         </div>
