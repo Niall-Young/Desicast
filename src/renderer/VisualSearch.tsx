@@ -3,7 +3,6 @@ import {
   ClipboardRegular,
   CloseRegular,
   PicAIRegular,
-  Refresh1Regular,
   Upload2Regular,
 } from "@mingcute/react/core-regular";
 import { Button } from "@/components/ui/button";
@@ -190,18 +189,14 @@ export function VisualSearchBar({
   onClear: () => void;
 }) {
   const statusText = busy
-    ? "正在识别参考图并匹配相似图标"
+    ? "正在匹配相似图标"
     : error
       ? "以图搜图未完成"
       : resultCount > 0
-        ? `以图搜图 · 找到 ${resultCount} 个相似图标`
-        : "以图搜图 · 未找到相似图标";
+        ? `找到 ${resultCount} 个相似图标`
+        : "未找到相似图标";
 
-  const metaText = error
-    ? error
-    : busy
-      ? `检索范围：${scopeLabel}`
-      : `范围：${scopeLabel} · 按 Esc 清除`;
+  const metaText = error ? error : `以图搜图 · ${scopeLabel}`;
 
   return (
     <div
@@ -217,7 +212,7 @@ export function VisualSearchBar({
               type="button"
               className="visual-search-thumb"
               aria-label="预览参考图"
-              title="点击放大查看参考图"
+              title="点击查看参考图"
             >
               <img src={reference} alt="图片搜索参考" />
             </button>
@@ -226,7 +221,7 @@ export function VisualSearchBar({
         <PopoverContent
           side="bottom"
           align="start"
-          sideOffset={8}
+          sideOffset={6}
           className="visual-search-preview-popover"
         >
           <div className="visual-search-preview-stage">
@@ -237,9 +232,7 @@ export function VisualSearchBar({
       </Popover>
 
       <div className="visual-search-summary">
-        <div className="visual-search-status-row">
-          <span className="visual-search-status">{statusText}</span>
-        </div>
+        <span className="visual-search-status">{statusText}</span>
         <span className="visual-search-meta" title={metaText}>
           {metaText}
         </span>
@@ -247,28 +240,22 @@ export function VisualSearchBar({
 
       <div className="visual-search-bar-actions">
         {error && !busy && (
-          <Button
-            kind="tonal"
-            size="sm"
-            leftIcon={<Refresh1Regular size={16} />}
-            onClick={onRetry}
-          >
+          <Button kind="filled" size="sm" onClick={onRetry}>
             重试
           </Button>
         )}
-        <Button kind="tonal" size="sm" onClick={onReplace}>
+        <Button kind="ghost" size="sm" onClick={onReplace}>
           更换图片
         </Button>
-        <Button
+        <IconButton
           kind="plain"
           size="sm"
-          className="visual-search-clear-btn"
-          leftIcon={<CloseRegular size={16} />}
           aria-label="清除视觉搜索"
+          title="退出以图搜图 (Esc)"
           onClick={onClear}
         >
-          <span className="visual-search-clear-label">清除</span>
-        </Button>
+          <CloseRegular size={16} aria-hidden="true" />
+        </IconButton>
       </div>
     </div>
   );
