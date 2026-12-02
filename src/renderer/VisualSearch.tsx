@@ -4,7 +4,6 @@ import {
   CloseRegular,
   PicAIRegular,
   Refresh1Regular,
-  Settings1Regular,
   Upload2Regular,
 } from "@mingcute/react/core-regular";
 import { Button } from "@/components/ui/button";
@@ -43,7 +42,7 @@ export function VisualSearchPopover({
   const [dragging, setDragging] = useState(false);
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
-    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (!modelReady || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = "copy";
@@ -58,6 +57,7 @@ export function VisualSearchPopover({
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!modelReady) return;
     event.preventDefault();
     event.stopPropagation();
     setDragging(false);
@@ -83,7 +83,7 @@ export function VisualSearchPopover({
             size="md"
             selected={active || open}
             aria-label="以图搜图"
-            title="以图搜图（支持上传、拖拽或 ⌘V 粘贴）"
+            title="以图搜图（拖拽、选择图片或 ⌘V 粘贴）"
           >
             <PicAIRegular size={16} aria-hidden="true" />
           </IconButton>
@@ -92,17 +92,13 @@ export function VisualSearchPopover({
       <PopoverContent
         side="bottom"
         align="end"
-        sideOffset={8}
+        sideOffset={6}
         className="visual-search-popover"
-        aria-label="以图搜图"
+        aria-label={`以图搜图 · ${scopeLabel}`}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
       >
-        <div className="visual-search-popover-head">
-          <span className="visual-search-popover-title">以图搜图</span>
-          <span className="visual-search-scope-badge" title={`检索范围：${scopeLabel}`}>
-            {scopeLabel}
-          </span>
-        </div>
-
         {modelReady ? (
           <>
             <div
@@ -120,67 +116,46 @@ export function VisualSearchPopover({
                 onOpenChange(false);
                 onPickFile();
               }}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
             >
               <span className="visual-search-dropzone-icon" aria-hidden="true">
                 {dragging ? (
-                  <PicAIRegular size={18} />
+                  <PicAIRegular size={20} />
                 ) : (
-                  <Upload2Regular size={18} />
+                  <Upload2Regular size={20} />
                 )}
               </span>
               <span className="visual-search-dropzone-title">
-                {dragging ? "松开即可开始检索" : "点击选择或拖入参考图"}
+                {dragging ? "松开即可开始检索" : "拖入或选择参考图"}
               </span>
               <span className="visual-search-dropzone-hint">
                 PNG、JPEG、WebP · 最大 8 MB
               </span>
             </div>
 
-            <div className="visual-search-popover-actions">
-              <Button
-                kind="tonal"
-                size="sm"
-                leftIcon={<Upload2Regular size={16} />}
-                onClick={() => {
-                  onOpenChange(false);
-                  onPickFile();
-                }}
-              >
-                选择图片
-              </Button>
-              <Button
-                kind="tonal"
-                size="sm"
-                loading={pasting}
-                leftIcon={<ClipboardRegular size={16} />}
-                onClick={onPasteClipboard}
-              >
-                粘贴剪贴板
-              </Button>
-            </div>
-
-            <div className="visual-search-popover-tip">
-              <span>在图标页随时按</span>
-              <kbd>⌘V</kbd>
-              <span>粘贴截图，或直接拖入窗口</span>
-            </div>
+            <Button
+              kind="plain"
+              size="md"
+              loading={pasting}
+              leftIcon={<ClipboardRegular size={16} />}
+              className="visual-search-paste-action"
+              onClick={onPasteClipboard}
+            >
+              <span className="visual-search-paste-label">粘贴剪贴板图片</span>
+              <span className="visual-search-shortcut" aria-hidden="true">
+                ⌘V
+              </span>
+            </Button>
           </>
         ) : (
           <div className="visual-search-setup">
-            <span className="visual-search-setup-icon" aria-hidden="true">
-              <PicAIRegular size={20} />
-            </span>
             <p className="visual-search-setup-title">尚未配置视觉模型</p>
             <p className="visual-search-setup-desc">
-              添加支持图片输入的模型后，即可通过截图或本地图片检索相似图标
+              添加支持图片输入的模型后，即可通过本地图片或截图检索相似图标
             </p>
             <Button
               kind="filled"
               size="sm"
-              leftIcon={<Settings1Regular size={16} />}
+              className="visual-search-setup-action"
               onClick={() => {
                 onOpenChange(false);
                 onConfigureModel();
