@@ -1,0 +1,38 @@
+{
+  "name": "desicast",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Standalone CLI, MCP server, and Codex plugin for DesiCast public and team SVG icon libraries",
+  "author": "Niall Young",
+  "type": "module",
+  "bin": {
+    "desicast": "./bin/desicast.mjs",
+    "desicast-mcp": "./bin/desicast-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "plugin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "keywords": [
+    "svg",
+    "icons",
+    "mcp",
+    "mcp-apps",
+    "codex",
+    "codex-plugin",
+    "iconify",
+    "cli"
+  ],
+  "scripts": {
+    "prepack": "node ../../scripts/build-cli.mjs"
+  },
+  "dependencies": {
+    "sharp": "^0.34.5"
+  }
+}

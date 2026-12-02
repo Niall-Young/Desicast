@@ -64,3 +64,21 @@ test("macOS entitlements plist is valid and declares required Electron Hardened 
     await run("/usr/bin/plutil", ["-lint", plistPath]);
   }
 });
+
+test("macOS package config bundles Orca-style CLI launcher, legacy MCP shim, and Codex plugin", async () => {
+  const { createPackageConfig, createCliLauncherScript } =
+    await loadPackageScript();
+  const config = createPackageConfig({});
+
+  assert.deepEqual(config.extraResources, [
+    { from: ".work/bin/desicast", to: "bin/desicast" },
+    { from: ".work/desicast-mcp", to: "desicast-mcp" },
+    { from: "plugins/desicast", to: "plugin" },
+  ]);
+
+  const launcher = createCliLauncherScript();
+  assert.match(launcher, /ELECTRON_RUN_AS_NODE=1/);
+  assert.match(launcher, /dist\/cli\/index\.mjs/);
+  assert.match(launcher, /DESICAST_CLI_COMMAND/);
+  assert.match(launcher, /readlink/);
+});

@@ -3,6 +3,58 @@ import { mkdir, writeFile, chmod } from "node:fs/promises";
 import { arch } from "node:os";
 import { pathToFileURL } from "node:url";
 
+export function createCliLauncherScript() {
+  return `#!/usr/bin/env bash
+set -euo pipefail
+
+function real_file() {
+  local source=$1 dir
+  while [ -h "$source" ]; do
+    dir="$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)"
+    source="$(readlink "$source")"
+    [[ $source != /* ]] && source="$dir/$source"
+  done
+  echo "$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)/$(basename "$source")"
+}
+
+SESSION_CLI="\${DESICAST_CLI_COMMAND:-}"
+if [[ $SESSION_CLI == /* ]] && [ "\${DESICAST_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
+  [ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
+  [ "$(real_file "$SESSION_CLI")" != "$(real_file "\${BASH_SOURCE[0]}")" ]; then
+  export DESICAST_CLI_HANDOFF="$SESSION_CLI"
+  exec "$SESSION_CLI" "$@"
+fi
+unset DESICAST_CLI_HANDOFF
+
+function app_realpath() {
+  local source=$1 dir
+  while [ -h "$source" ]; do
+    dir="$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)"
+    source="$(readlink "$source")"
+    [[ $source != /* ]] && source="$dir/$source"
+  done
+  local source_dir
+  source_dir="$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)"
+  echo "\${source_dir%%\${source_dir#*.app}}"
+}
+
+APP_PATH="$(app_realpath "\${BASH_SOURCE[0]}")"
+if [ -z "$APP_PATH" ]; then
+  echo "Unable to determine DesiCast.app path from launcher: \${BASH_SOURCE[0]}" >&2
+  exit 1
+fi
+
+CONTENTS="$APP_PATH/Contents"
+ELECTRON="$CONTENTS/MacOS/DesiCast"
+CLI="$CONTENTS/Resources/app.asar/dist/cli/index.mjs"
+
+unset NODE_OPTIONS
+unset NODE_REPL_EXTERNAL_MODULE
+
+ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"
+`;
+}
+
 export function createPackageConfig(env = process.env) {
   const unsigned =
     env.DESICAST_UNSIGNED === "1" ||
@@ -30,7 +82,11 @@ export function createPackageConfig(env = process.env) {
     productName: "DesiCast",
     directories: { output: "release" },
     files: ["dist/**/*", "package.json"],
-    extraResources: [{ from: ".work/desicast-mcp", to: "desicast-mcp" }],
+    extraResources: [
+      { from: ".work/bin/desicast", to: "bin/desicast" },
+      { from: ".work/desicast-mcp", to: "desicast-mcp" },
+      { from: "plugins/desicast", to: "plugin" },
+    ],
     asarUnpack: ["node_modules/sharp/**/*", "node_modules/@img/**/*"],
     npmRebuild: false,
     forceCodeSigning: !unsigned,
@@ -40,7 +96,9 @@ export function createPackageConfig(env = process.env) {
 }
 
 async function runPackage() {
-  await mkdir(".work", { recursive: true });
+  await mkdir(".work/bin", { recursive: true });
+  await writeFile(".work/bin/desicast", createCliLauncherScript());
+  await chmod(".work/bin/desicast", 0o755);
   await writeFile(
     ".work/desicast-mcp",
     '#!/bin/sh\nRESOURCES="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\nexport ELECTRON_RUN_AS_NODE=1\nexec "$RESOURCES/../MacOS/DesiCast" "$RESOURCES/app.asar/dist/mcp/server.mjs" "$@"\n',

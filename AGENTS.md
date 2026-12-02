@@ -1,13 +1,13 @@
 # DesiCast
 
-DesiCast is a macOS Electron application and independent MCP server for public and team-owned SVG icons. Both entrypoints must use the same source, search, synchronization, and export core.
+DesiCast is a macOS Electron application, standalone CLI (`desicast`), independent MCP server (with MCP Apps preview UI), and Codex plugin for public and team-owned SVG icons. All entrypoints must use the same source, search, synchronization, and export core. See each independent subpackage's `AGENTS.md` for local guidance.
 
 ## Project rules
 
 - Use the user's Gendesign component source and Nico tokens for the desktop UI. Preserve upstream APIs and record the imported revision. Application controls use MingCute; library icons retain their original artwork.
 - Never import, implement, or use NativeSelect. Do not recreate it with a native HTML select; use the shared Select with the Nico Input appearance and a trailing dropdown arrow.
 - Hard constraint: Chinese UI copy must never end with a full stop (`。` or `.`), including labels, descriptions, placeholders, tooltips, notifications, dialogs, and error messages.
-- Keep credentials outside ordinary configuration, repository URLs, logs, and MCP responses. Use macOS Keychain in production.
+- Keep credentials outside ordinary configuration, repository URLs, logs, and MCP responses. Use macOS Keychain on macOS and an encrypted `0o600` local vault (or explicit environment variables) on non-macOS CLI runtimes.
 - Repository synchronization is read-only. Do not execute scripts or hooks from icon repositories.
 - Keep SVG as the canonical artwork and preserve source provenance in exported results.
 
@@ -17,7 +17,7 @@ Before changes, determine applicable root and nested AGENTS.md scopes, inspect a
 
 ## Development
 
-Use npm and the committed lockfile. `npm run dev` launches Electron with Vite. Run `npm run typecheck` and `npm test` after relevant code changes, and `npm run build` when build verification is needed. Documentation-only changes need only documentation checks. `npm run package` creates local macOS artifacts. Packaging and desktop UI automation must run sequentially because native packaging utilities can interfere with window focus.
+Use npm and the committed lockfile. `npm run dev` launches Electron with Vite, `npm run cli:dev` runs the CLI in development, and `npm run build:cli` rebuilds only the standalone CLI/MCP bundles and CLI package outputs. Run `npm run typecheck` and `npm test` after relevant code changes, and `npm run build` when build verification is needed. Documentation-only changes need only documentation checks. `npm run package` creates local macOS artifacts. Packaging and desktop UI automation must run sequentially because native packaging utilities can interfere with window focus.
 
 On macOS, use `npm run dev` for the independent development app identity and LaunchServices startup. Do not launch the generic Electron binary directly for manual menu-bar checks; that can associate its menu items with the launching terminal or IDE. The development runtime stays in the user's Library/Caches/DesiCast directory and is not a release or installation.
 

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "desicast": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/launch-mcp.mjs"
+      ],
+      "env_vars": [
+        "DESICAST_DATA_DIR",
+        "DESICAST_MCP_COMMAND",
+        "DESICAST_MODEL_API_KEY",
+        "DESICAST_REPO_TOKEN",
+        "HOME",
+        "PATH"
+      ]
+    }
+  }
+}

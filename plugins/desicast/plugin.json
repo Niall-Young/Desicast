@@ -1,0 +1,48 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "desicast",
+  "version": "0.2.0",
+  "description": "Search, visually preview, manage, and export public and team SVG icons directly in Codex without opening the Electron desktop app.",
+  "author": {
+    "name": "Niall Young"
+  },
+  "license": "MIT",
+  "keywords": [
+    "desicast",
+    "svg",
+    "icons",
+    "iconify",
+    "design-system",
+    "mcp-apps",
+    "react",
+    "vue",
+    "swiftui"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "DesiCast",
+        "shortDescription": "SVG icon search & preview",
+        "longDescription": "Search public Iconify collections and private team Git SVG repositories, visually preview icon contact sheets or interactive MCP Apps panels, manage libraries, and export production SVG, HTML, React TSX, Vue SFC, or SwiftUI assets directly in Codex.",
+        "developerName": "Niall Young",
+        "category": "Design",
+        "capabilities": [
+          "Interactive",
+          "Read",
+          "Write"
+        ],
+        "logo": "./assets/desicast-logo.png",
+        "logoDark": "./assets/desicast-logo.png",
+        "composerIcon": "./assets/desicast-logo.svg",
+        "composerIconDark": "./assets/desicast-logo.svg",
+        "defaultPrompt": [
+          "用 DesiCast 搜索并预览一组设置相关的图标，让我挑选后导出成 React 组件",
+          "打开 DesiCast 图标浏览器，对比搜索、筛选和收藏图标",
+          "查看当前 DesiCast 已启用的图标库并添加 HeroIcons"
+        ]
+      }
+    }
+  }
+}

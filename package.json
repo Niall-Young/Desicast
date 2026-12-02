@@ -7,16 +7,22 @@
   "author": "Niall Young",
   "type": "module",
   "main": "dist/electron/main.cjs",
+  "bin": {
+    "desicast": "./dist/cli/index.mjs"
+  },
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
+    "build:cli": "node scripts/build-cli.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:ui": "playwright test",
     "package": "npm run build && node scripts/package.mjs",
+    "cli": "node dist/cli/index.mjs",
+    "cli:dev": "tsx src/cli/main.ts",
     "mcp": "node dist/mcp/server.mjs",
     "mcp:dev": "tsx src/mcp/server.ts",
     "icon:generate": "node scripts/generate-icon.mjs"

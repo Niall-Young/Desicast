@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>DesiCast — Dual Lens glass icon</title>
+  <defs>
+    <linearGradient id="plate" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FDFBF8"/>
+      <stop offset="1" stop-color="#EDEAE2"/>
+    </linearGradient>
+    <linearGradient id="plateRim" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.08"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="0" cy="0" r="1" gradientTransform="translate(474 460) rotate(45) scale(242)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF8A42"/>
+      <stop offset="0.48" stop-color="#F24E09"/>
+      <stop offset="1" stop-color="#C43303"/>
+    </radialGradient>
+    <linearGradient id="squareGlass" x1="169" y1="169" x2="687" y2="687" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2B2E36" stop-opacity="0.92"/>
+      <stop offset="0.55" stop-color="#23262E" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#3E414B" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="circleGlass" x1="325" y1="325" x2="855" y2="855" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2E313A" stop-opacity="0.94"/>
+      <stop offset="0.55" stop-color="#242730" stop-opacity="0.84"/>
+      <stop offset="1" stop-color="#424650" stop-opacity="0.74"/>
+    </linearGradient>
+    <linearGradient id="specularRim" x1="200" y1="160" x2="820" y2="860" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.48"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.32"/>
+    </linearGradient>
+    <filter id="lensShadow" x="340" y="340" width="340" height="350" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#D9480F" flood-opacity="0.32"/>
+    </filter>
+    <filter id="ringShadow" x="120" y="130" width="790" height="790" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#111216" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <!-- Static macOS icon canvas: 832px artwork with 96px transparent margins. -->
+  <g transform="translate(96 96) scale(.8125)">
+    <rect width="1024" height="1024" rx="224" fill="url(#plate)"/>
+    <rect x="6" y="6" width="1012" height="1012" rx="218" stroke="url(#plateRim)" stroke-width="12"/>
+    <g filter="url(#lensShadow)">
+      <path d="M 623 391.73 L 623 525 A 98 98 0 0 1 525 623 L 391.73 623 A 201 201 0 0 1 623 391.73 Z" fill="url(#lens)"/>
+    </g>
+    <g filter="url(#ringShadow)">
+      <path fill-rule="evenodd" d="M 331 169 H 525 A 162 162 0 0 1 687 331 V 525 A 162 162 0 0 1 525 687 H 331 A 162 162 0 0 1 169 525 V 331 A 162 162 0 0 1 331 169 Z M 331 241 A 90 90 0 0 0 241 331 V 525 A 90 90 0 0 0 331 615 H 525 A 90 90 0 0 0 615 525 V 331 A 90 90 0 0 0 525 241 Z" fill="url(#squareGlass)" stroke="url(#specularRim)" stroke-width="4"/>
+      <path fill-rule="evenodd" d="M 590 325 A 265 265 0 1 1 590 855 A 265 265 0 1 1 590 325 Z M 590 397 A 193 193 0 1 0 590 783 A 193 193 0 1 0 590 397 Z" fill="url(#circleGlass)" stroke="url(#specularRim)" stroke-width="4"/>
+    </g>
+  </g>
+</svg>

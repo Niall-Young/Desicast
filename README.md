@@ -53,7 +53,7 @@
 
 ### 项目简介
 
-DesiCast 是 macOS Electron 应用，使用 [Gendesign Design System](https://github.com/Niall-Young/Gendesign-Design-system) 的真实组件、Base UI 和 Nico 主题。桌面应用和独立 stdio MCP 共用图库、缓存、搜索与导出核心。
+DesiCast 提供 macOS Electron 桌面应用（基于 [Gendesign Design System](https://github.com/Niall-Young/Gendesign-Design-system) 真实组件、Base UI 和 Nico 主题，且安装包内同步附带 `desicast` CLI）、免 Electron 的独立 npm / pnpm CLI 包（`packages/cli`）、支持 MCP Apps 交互预览的 stdio MCP 服务以及 Codex 插件，所有入口共用同一套图库、缓存、搜索与导出核心。
 
 品牌标识为浅色暖瓷玻璃底板上的「双生透镜（Dual Lens）」：圆角方框（人类 UI 图库）与正圆（AI Agent 投射）两层半透明烟熏玻璃环交错叠加，布尔交集处聚焦为橙红液态玻璃光学透镜，并包含深色外观银灰玻璃适配。`assets/Desicast.icon` 保存 Icon Composer 分层源文件，圆角方环、圆环与光学交集透镜使用独立 SVG 图层；`assets/icon.svg` 保留矢量预览，`assets/trayTemplate.svg` 与配套 PNG 提供单色菜单栏模板图标。运行 `npm run icon:generate` 使用 Xcode 内置的 Icon Composer 渲染工具生成 PNG 和 ICNS，并在 1024px 画布中添加每边 96px 的透明留边。该命令需要安装包含 Icon Composer 的 Xcode；可通过 `ICON_COMPOSER_TOOL` 指定 `ictool` 路径。Electron 当前使用静态玻璃渲染，不随系统光照动态变化。桌面名称为 DesiCast，包名和 MCP 注册名为 `desicast`。默认数据目录、SQLite 文件名与 Keychain 服务名也已更名；不会自动迁移旧 Iconcast 数据或凭据，已有 MCP 客户端需重新注册。
 
@@ -64,7 +64,8 @@ DesiCast 是 macOS Electron 应用，使用 [Gendesign Design System](https://gi
 - **原子增量快照**：原子同步团队图标并保留提交 SHA；同步失败时自动继续使用上一份安全缓存。
 - **双模搜索**：中英文关键词搜索；可使用用户配置的多模态模型进行参考图片的相似形状搜索。
 - **多技术导出**：一键复制 SVG（可直接嵌入 HTML）、React TSX、Vue SFC 代码，导出 SwiftUI SVG image set 及配套调用代码。桌面提供 SVG、React、Vue、SwiftUI 四种格式；MCP 仍支持 `html` 目标。
-- **独立 MCP 服务**：随安装包内置运行入口，无需常驻 Electron 桌面，且无需终端用户配置独立 Node 环境。
+- **独立 CLI 与 MCP 服务**：支持通过 `npm` / `pnpm` 直接安装免 Electron 的独立 CLI（`desicast`），同时 macOS Electron 安装包也像 Orca 一样随应用附带 `DesiCast.app/Contents/Resources/bin/desicast` 与 `desicast-mcp`；终端和 MCP 均可独立管理图库、同步仓库与导出代码，无需常驻桌面窗口。
+- **Codex 插件与内嵌预览**：内置 Codex 插件（`plugins/desicast`）与仓库市场清单（`.agents/plugins/marketplace.json`）；MCP 服务支持 MCP Apps 交互式图标浏览面板（`ui://desicast/browser.html`）以及基于 `sharp` 渲染的编号 PNG 拼图预览（`preview_icons`），可在 Codex 中直接视觉对比、切换格式、管理图库并导出代码，无需打开客户端。
 
 默认启用 Lucide、Tabler Icons、Unicons、MingCute、Google Material Icons 和 Eva Icons 六个常用开源图标库；在「设置 → 图标库」中可点击「添加开源图标库」浏览完整的 Iconify 开源图库目录，支持按名称、前缀、作者搜索及按安装状态（全部、已安装、未安装）筛选，并在添加前按卡片预览多个真实图标样式。用户手动添加的开源图标库会同步出现在首页、侧栏、顶部切换器和全局搜索中，也可在设置或右键菜单中随时移除。侧栏显示公共目录的实际图标总数（不是下载缓存数量），团队库显示成功索引的 SVG 数量。公共目录每天缓存、每小时自动检查，并可使用「刷新图库」立即检查，刷新期间按钮显示 loading 并阻止重复点击，成功后显示 message 提示；团队库同步后记录新增、SVG 更新和删除。公共库徽标提示目录数量、可用版本及 API 最后修改时间变化；旧缓存会按需更新，网络失败时仍保留旧 SVG；徽标跨重启保留；进入有更新的图库时，距窗口底部 80px 显示更新消息，点击「我知道了」关闭并标记已读，20 秒后自动关闭但保留未读徽标。所有已启用的公共图标库均支持无关键词分页浏览。侧栏「图库选项」提供仓库类型、状态与排序；类型和状态默认不勾选并支持多选，组内取并集、组间取交集。排序为单选，默认「首字母正序」，选择其他项会替换当前排序。旧仓库缺少添加时间时使用既有顺序，新增仓库记录添加时间。
 
@@ -122,7 +123,7 @@ macOS 上 `npm run dev` 会在 `~/Library/Caches/DesiCast/dev/` 准备经过临�
 
 参考图和允许的候选图标预览会发送到该服务；团队仓库默认禁止模型图片搜索，可按仓库单独开启。图片限 PNG、JPEG、WebP 格式（最大 8 MB），模型处理上限 1600 万像素。搜索基于关键词召回和视觉排序，不保证找到原图标。
 
-默认数据目录为 `~/Library/Application Support/DesiCast`。SQLite 启用 WAL 模式；已缓存图标可完全离线使用。凭据严格安全保存在 macOS Keychain 中。Git 使用临时、限定仓库主机的凭据助手，严禁将令牌写入 URL 或普通配置文件。
+macOS 默认数据目录为 `~/Library/Application Support/DesiCast`（Linux 使用 `$XDG_DATA_HOME/desicast` 或 `~/.local/share/desicast`，Windows 使用 `%APPDATA%\DesiCast`），CLI 与桌面应用默认共享同一份 SQLite（WAL 模式）缓存，已缓存图标可完全离线使用。macOS 凭据保存在系统 Keychain 中；非 macOS 独立 CLI 环境使用目录内 `0o600` 权限的加密凭据文件（`secrets.vault`），同时支持环境变量回退（`DESICAST_REPO_TOKEN`、`DESICAST_MODEL_API_KEY`）。Git 使用临时、限定仓库主机的凭据助手，严禁将令牌写入 URL、普通配置文件、日志或 MCP 响应。
 
 - `DESICAST_DATA_DIR`：指定独立数据目录；独立 MCP 同样支持 `--data-dir`。
 - `DESICAST_TEST_MODE=1`：仅在未打包桌面开发环境使用内存凭据，并关闭启动时仓库同步，供测试隔离使用。
@@ -131,13 +132,17 @@ macOS 上 `npm run dev` 会在 `~/Library/Caches/DesiCast/dev/` 准备经过临�
 
 ```text
 ├── src/
-│   ├── core/       # 图标来源、SQLite、Git 同步、SVG 验证、搜索、模型与输出适配核心
-│   ├── electron/   # 桌面生命周期、受限 IPC 通信、剪贴板与文件导出实现
-│   ├── mcp/        # 独立 stdio MCP 服务入口
-│   └── renderer/   # 应用界面、页面状态与 Gendesign 组件消费
-├── components/ui/  # Gendesign 基础设计系统组件
-├── tests/          # 核心、真实 HTTPS Git 协议和 Electron 交互与导出渲染测试
-└── assets/         # 原生应用图标及图形资源
+│   ├── core/          # 图标来源、SQLite、Git 同步、SVG 验证、搜索、预览渲染、模型与输出适配核心
+│   ├── cli/           # 独立 CLI 命令实现与 Codex / MCP 快捷配置
+│   ├── mcp/           # 独立 stdio MCP 服务与 MCP Apps 交互预览面板（ui://）
+│   ├── electron/      # 桌面生命周期、受限 IPC 通信、剪贴板与文件导出实现
+│   └── renderer/      # 应用界面、页面状态与 Gendesign 组件消费
+├── packages/cli/      # 可独立发布的免 Electron npm / pnpm CLI 包（desicast）
+├── plugins/desicast/  # Codex 插件清单、MCP 启动器与 desicast Skill
+├── .agents/plugins/   # Codex 插件市场清单（marketplace.json）
+├── components/ui/     # Gendesign 基础设计系统组件
+├── tests/             # 核心、CLI、MCP Apps、Codex 插件、HTTPS Git 和 Electron UI 测试
+└── assets/            # 原生应用图标及图形资源
 ```
 
 上游组件版本及来源见 [GENDESIGN.md](GENDESIGN.md)。项目详细指引见 [AGENTS.md](AGENTS.md)。
@@ -147,9 +152,11 @@ macOS 上 `npm run dev` 会在 `~/Library/Caches/DesiCast/dev/` 准备经过临�
 ```sh
 npm run typecheck    # 静态类型检查
 npm test             # 核心逻辑与集成测试
-npm run build        # 构建共享核心、主进程与渲染器
+npm run build        # 构建共享核心、CLI、MCP、主进程与渲染器
+npm run build:cli    # 仅构建独立 CLI / MCP 产物并同步 packages/cli
+npm run cli:dev      # 使用 tsx 直接运行 CLI
 npm run test:ui      # Playwright 桌面 UI 自动化测试，仅在明确要求时运行
-npm run package      # 生成 macOS DMG / ZIP 安装包
+npm run package      # 生成 macOS DMG / ZIP 安装包（附带 bin/desicast 与 Codex 插件）
 ```
 
 日常由用户自行验证桌面交互和视觉效果。AI 不自动运行 `test:ui` 或打开应用做验证；这套 Playwright 测试会启动真实 Electron 窗口并模拟交互，只有用户明确要求时才运行，且需先执行 `npm run build`。打包和本地安装也需用户明确要求。打包与桌面自动化测试需按顺序运行。安装包输出到 `release/`，包含当前机器架构的 `.app`、ZIP 和 DMG；当前已通过 Apple Silicon 构建验证。默认使用本机钥匙串中的 Apple Developer ID 证书（或 `CSC_NAME` / `CSC_LINK`）并启用 Hardened Runtime 与 `build/entitlements.mac.plist` 进行签名，配置 `APPLE_KEYCHAIN_PROFILE` 或 App Store Connect API 环境变量时自动执行 Apple 公证（设置 `DESICAST_NOTARIZE=0` 可跳过公证，设置 `DESICAST_UNSIGNED=1` 或 `CSC_IDENTITY_AUTO_DISCOVERY=false` 可生成未签名本地包）；不自动对外发布。
@@ -160,24 +167,83 @@ npm run package      # 生成 macOS DMG / ZIP 安装包
 
 桌面目录控件检查通过 Electron IPC 使用仓库元数据夹具；核心集成测试连接本地仓库验证 HTTPS Git。这些 UI 检查不代表当前公共 GitHub 可用性。
 
-### MCP 服务与 CLI
+### MCP 服务、独立 CLI 与 Codex 插件
+
+#### 1. 安装独立 CLI（无需 Electron 客户端）
+
+独立 CLI 包位于 `packages/cli`（包名 `desicast`，仅依赖 Node.js 24+ 与 `sharp`，不包含 Electron）：
+
+```sh
+npm install -g desicast
+# 或
+pnpm add -g desicast
+```
+
+如果已安装 macOS 桌面应用 `DesiCast.app`，应用包内也会自动附带同一份 CLI：`/Applications/DesiCast.app/Contents/Resources/bin/desicast`（可软链到 `/usr/local/bin/desicast` 或 `~/.local/bin/desicast`），同时保留 `desicast-mcp` 兼容入口。
+
+常用 CLI 命令：
+
+```sh
+desicast search arrow                                    # 检索公共及团队图标
+desicast preview search --out ./preview.png              # 生成编号 PNG 视觉预览拼图
+desicast get public:lucide:search --target react --out ./src/icons
+desicast source add --name Team --url https://github.com/org/icons --dir svg
+desicast source sync <sourceId>                          # 同步团队 Git 仓库
+desicast library list --installed                        # 查看已启用开源图标库
+desicast library add heroicons                           # 启用开源图标库
+desicast model add --base-url https://api.openai.com/v1 --model gpt-4o-mini --api-key-env OPENAI_API_KEY
+desicast mcp                                             # 启动 stdio MCP 服务
+desicast setup mcp --client codex --write                # 自动写入 Codex MCP 配置
+desicast setup codex --install                           # 安装 DesiCast Codex 插件
+desicast doctor                                          # 检查运行环境、图库与 Codex 状态
+```
+
+#### 2. 安装 Codex 插件（在 Codex 内直接预览与操作）
+
+可通过 CLI 一键安装，或在仓库根目录直接通过 Codex 插件市场安装：
+
+```sh
+# 方式一：通过 CLI 安装（适用于 npm / pnpm 或 DesiCast.app）
+desicast setup codex --install
+
+# 方式二：直接从本仓库作为本地/Git 市场安装
+codex plugin marketplace add .
+codex plugin add desicast@desicast
+```
+
+插件内置 `.mcp.json`（自动发现已安装的 `desicast` CLI 或 `DesiCast.app` 内置 CLI）与 `skills/desicast/SKILL.md`，无需打开 Electron 客户端即可在 Codex 中：
+
+- 在支持 MCP Apps 的宿主（如 Codex App）中通过 `ui://desicast/browser.html` 直接渲染交互式图标网格、明暗反色画布、格式/尺寸/颜色切换、代码复制与图库管理面板；
+- 在任意 Codex 会话（含终端 CLI）中通过 `preview_icons` 直接返回编号 `#1..#16` 的 PNG 图标拼图进行视觉对比，再调用 `get_icon` 写入项目；
+- 直接在对话中增删开源图标库、添加/同步/移除团队 Git 仓库（私有仓库如需新增个人访问令牌，请通过 `desicast source add --private --token-env <VAR>` 在本地安全写入，避免令牌进入聊天记录）。
+
+#### 3. 桌面端 MCP 配置与开发运行
 
 点击侧栏底部 MCP 标签打开「MCP 配置」弹窗，在 ChatGPT（Codex）、Claude code 和其他页签中切换并复制适用于当前安装位置的 Codex、Claude Code 注册命令或其他客户端的通用 JSON。Claude Code 命令使用 `--transport stdio --scope user`，让当前用户的所有项目都能使用 DesiCast；执行后在新的 Claude Code 会话中输入 `/mcp` 查看连接状态。弹窗顶部仅显示客户端切换，弹窗固定为 640 × 615px，受窗口高度限制，代码区单独滚动，切换客户端或加载配置不改变弹窗高度；底部「测试链接」检查本地 stdio MCP 服务并显示工具和来源数量。命令会自动携带图库数据目录，开发模式也会包含所需的 Electron 环境变量。开发时可直接运行：
 
 ```sh
-npm run mcp        # 运行构建产物
+npm run cli        # 运行已构建的 CLI
+npm run cli:dev    # 使用 tsx 运行 CLI
+npm run mcp        # 运行构建产物 MCP 服务
 npm run mcp:dev    # 使用 tsx 热运行 MCP 服务
 ```
 
-MCP stdout 仅用于标准 JSON-RPC 协议消息。可用工具列表：
+MCP stdout 仅用于标准 JSON-RPC 协议消息。已注册 MCP Apps UI 资源为 `ui://desicast/browser.html`（`text/html;profile=mcp-app`）。可用工具列表：
 
-| 工具名称                | 输入与结果描述                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `list_sources`          | 返回来源列表、同步状态及图标数量，不暴露凭据                                    |
-| `search_icons`          | 参数：`query`，可选 `sourceId`、`collection`、`limit`、`offset`；返回精简元数据 |
-| `get_icon`              | 参数：`id`、`target`，可选 `size`、`color`；返回使用代码、相对路径文件包及来源  |
-| `search_icons_by_image` | 参数：绝对路径 `imagePath`，可选来源过滤；需已配置视觉模型和发送许可            |
-| `sync_repository`       | 参数：`sourceId`；触发更新已配置仓库的本地快照                                  |
+| 工具名称                | 输入与结果描述                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| `list_sources`          | 返回来源列表、同步状态及图标数量，不暴露凭据                                                          |
+| `search_icons`          | 参数：`query`，可选 `sourceId`、`collection`、`limit`、`offset`；返回精简元数据并附带 MCP Apps 视图数据 |
+| `browse_icons`          | 打开或刷新交互式 MCP Apps 图标浏览器（`ui://desicast/browser.html`），返回带安全 SVG 的浏览数据        |
+| `preview_icons`         | 参数：`query` 或 `ids`（最多 16 个）、`theme`；返回编号 PNG 拼图（`image/png`）与元数据，供直接视觉对比 |
+| `get_icon`              | 参数：`id`、`target`，可选 `size`、`color`；返回使用代码、相对路径文件包及来源                        |
+| `search_icons_by_image` | 参数：绝对路径 `imagePath`，可选来源过滤；需已配置视觉模型和发送许可                                  |
+| `sync_repository`       | 参数：`sourceId`；触发更新已配置仓库的本地快照                                                        |
+| `list_public_libraries` | 检索或列出可用与已启用的 Iconify 开源图标库                                                           |
+| `add_public_library`    | 参数：`id`；启用指定 Iconify 开源图标库（如 `heroicons`、`ph`、`ri`）                                 |
+| `remove_public_library` | 参数：`id`；从搜索范围移除或隐藏指定开源图标库                                                        |
+| `add_repository`        | 添加只读 HTTPS 团队 Git 图标仓库（私有仓库复用本机 Git / `gh` / `glab` 授权，不接收明文令牌参数）      |
+| `remove_repository`     | 参数：`sourceId`；移除团队仓库本地索引与凭据，不修改远端仓库                                          |
 
 `target` 支持 `svg`、`html`、`react`、`vue`、`swiftui`。MCP 不直接写入用户项目目录，由 Agent 自行持久化返回的代码与资源。查询工具声明为只读（read-only），仓库同步标记为本地状态更新。
 
@@ -211,7 +277,7 @@ The General settings “Show in menu bar” switch is off by default. Enabling i
 
 ### Overview
 
-DesiCast is a native macOS Electron application built with real components, Base UI primitives, and Nico themes from the [Gendesign Design System](https://github.com/Niall-Young/Gendesign-Design-system). The desktop application and the standalone stdio MCP server share the same library, cache, search, and export core.
+DesiCast provides a native macOS Electron application (built with real components, Base UI primitives, and Nico themes from the [Gendesign Design System](https://github.com/Niall-Young/Gendesign-Design-system), bundling the `desicast` CLI inside the app), a standalone Electron-free npm/pnpm CLI package (`packages/cli`), a stdio MCP server with MCP Apps interactive preview UI, and a Codex plugin. All entrypoints share the same library, cache, search, and export core.
 
 The DesiCast mark is a layered Dual Lens emblem on a warm porcelain glass tile: two interlocking translucent smoked-glass rings—a rounded square (human UI icon canvas) and a circle (AI agent broadcast)—converging on a luminous vermilion liquid-glass optical lens, with silver-glass dark appearance specialization. `assets/Desicast.icon` stores the layered Icon Composer source with separate SVG layers for the rounded-square ring, circle ring, and optical intersection lens; `assets/icon.svg` retains a vector preview, and `assets/trayTemplate.svg` with its PNG renders provide monochrome menu bar templates. Run `npm run icon:generate` to render PNG and ICNS using Xcode’s Icon Composer tool, adding 96px transparent margins on each side of a 1024px canvas. This command requires Xcode with Icon Composer; set `ICON_COMPOSER_TOOL` to override the `ictool` path. Electron currently uses a static glass render that does not respond dynamically to system lighting. The desktop name is DesiCast, and the package and MCP registration name is `desicast`. The default data directory, SQLite filename, and Keychain service name have also changed. Existing Iconcast data and credentials are not migrated automatically; existing MCP clients need to be registered again.
 
@@ -222,7 +288,8 @@ The DesiCast mark is a layered Dual Lens emblem on a warm porcelain glass tile: 
 - **Atomic Synchronization**: Synchronize team icons atomically with commit SHA tracking, cleanly retaining previous cache data when synchronization fails.
 - **Dual-Mode Search**: Bilingual keyword search (English and Chinese aliases) alongside visual shape similarity search powered by user-configured multimodal models.
 - **Multi-Framework Exports**: One-click code copying for SVG (which can be embedded directly in HTML), React TSX, and Vue SFC; full asset set export with usage code for SwiftUI. The desktop offers SVG, React, Vue, and SwiftUI; MCP also supports the `html` target.
-- **Standalone MCP Server**: Bundled runtime executable requiring no desktop window presence and no user-installed Node environment.
+- **Standalone CLI & MCP Server**: Install the lightweight `desicast` CLI via `npm` or `pnpm` without Electron, or use the CLI bundled inside `DesiCast.app/Contents/Resources/bin/desicast` (Orca-style, alongside `desicast-mcp`). Search, manage sources/libraries, sync repositories, and export code with no desktop window required.
+- **Codex Plugin & In-Codex Preview**: Ships a standard Codex plugin (`plugins/desicast`) and repository marketplace manifest (`.agents/plugins/marketplace.json`). The MCP server supports both an interactive MCP Apps browser UI (`ui://desicast/browser.html`) and `sharp`-rendered numbered PNG contact sheets (`preview_icons`) so you can visually compare, manage libraries, and export icons directly inside Codex without opening the desktop app.
 
 Six common open-source icon libraries are enabled by default: Lucide, Tabler Icons, Unicons, MingCute, Google Material Icons, and Eva Icons. In “Settings → Icon Libraries”, click “Add Open-Source Library” to browse the full Iconify catalog with keyword/prefix/author search, installation status filtering (All, Installed, Uninstalled), and live multi-icon style previews on each card before adding. User-added Iconify libraries appear across the home screen, sidebar, title-bar switcher, and global search, and can be removed anytime from Settings or the context menu. Public sidebar counts use catalog totals rather than downloaded cache counts; team counts reflect successfully indexed SVGs. The public catalog is cached daily, checked hourly, and can be checked immediately with “Refresh library”. The button shows a loading state and blocks repeated clicks while refreshing, then displays a success message. Team synchronization records additions, SVG changes, and deletions. Public badges indicate catalog count, published version, and API modification-time changes where available. Cached SVGs refresh on demand while remaining available if the network fails. Unread badges persist across restarts. Opening an updated library shows a message 80px above the window bottom; clicking “Got it” dismisses it and marks the changes as read. The message automatically dismisses after 20 seconds while retaining the unread badge. All enabled public collections support paginated browsing without a keyword. Sidebar “Library options” provides type, status, and sorting controls. Types and statuses start unchecked and support multiple selections: matches are combined within a group and intersected across groups. Sorting is single-select and defaults to name ascending; choosing another option replaces the current sort. Older repositories without creation timestamps fall back to their existing order; new repositories record creation time.
 
@@ -280,7 +347,7 @@ Visual retrieval uses both individual keywords and subject/shape combinations (f
 
 Reference images and permitted candidate previews are transmitted to the configured endpoint. Team repositories disable vision data sharing by default and can be opted-in per repository. Reference images accept PNG, JPEG, and WebP (up to 8 MB), with model processing capped at 16 megapixels. Keyword retrieval followed by visual ranking does not guarantee finding exact original icons.
 
-Default data directory is `~/Library/Application Support/DesiCast`. SQLite operates in WAL mode; cached icons are fully accessible offline. Credentials are encrypted in macOS Keychain. Git uses an ephemeral, host-scoped credential helper without persisting tokens to URLs or ordinary configuration files.
+Default data directory is `~/Library/Application Support/DesiCast` on macOS (`$XDG_DATA_HOME/desicast` or `~/.local/share/desicast` on Linux, `%APPDATA%\DesiCast` on Windows). CLI and desktop share the same SQLite WAL database; cached icons are fully accessible offline. Credentials are stored in macOS Keychain on macOS, or an encrypted `0o600` local vault (`secrets.vault`) on non-macOS CLI runtimes, with optional environment variable fallback (`DESICAST_REPO_TOKEN`, `DESICAST_MODEL_API_KEY`). Git uses an ephemeral, host-scoped credential helper without persisting tokens to URLs, ordinary configuration files, logs, or MCP responses.
 
 - `DESICAST_DATA_DIR`: Overrides the data directory path; standalone MCP also supports `--data-dir`.
 - `DESICAST_TEST_MODE=1`: Uses in-memory credential storage and skips startup synchronization in unpackaged dev mode for testing isolation.
@@ -289,13 +356,17 @@ Default data directory is `~/Library/Application Support/DesiCast`. SQLite opera
 
 ```text
 ├── src/
-│   ├── core/       # Sources, SQLite, Git sync, SVG validation, search, vision, and output adapters
-│   ├── electron/   # Electron lifecycle, secure IPC, clipboard, and file export implementations
-│   ├── mcp/        # Standalone stdio MCP server entrypoint
-│   └── renderer/   # Application UI, state management, and Gendesign components
-├── components/ui/  # Gendesign design system component implementations
-├── tests/          # Core tests, real HTTPS Git integration tests, and Playwright UI tests
-└── assets/         # Native app icon and artwork resources
+│   ├── core/          # Sources, SQLite, Git sync, SVG validation, search, contact sheets, vision, and export adapters
+│   ├── cli/           # Standalone CLI subcommands and Codex / MCP setup helpers
+│   ├── mcp/           # Standalone stdio MCP server and MCP Apps interactive UI (ui://)
+│   ├── electron/      # Electron lifecycle, secure IPC, clipboard, and file export implementations
+│   └── renderer/      # Application UI, state management, and Gendesign components
+├── packages/cli/      # Publishable Electron-free npm / pnpm CLI package (desicast)
+├── plugins/desicast/  # Codex plugin manifests, MCP launcher, and desicast Skill
+├── .agents/plugins/   # Codex marketplace manifest (marketplace.json)
+├── components/ui/     # Gendesign design system component implementations
+├── tests/             # Core, CLI, MCP Apps, Codex plugin, HTTPS Git, and Playwright UI tests
+└── assets/            # Native app icon and artwork resources
 ```
 
 See [GENDESIGN.md](GENDESIGN.md) for design system provenance, and [AGENTS.md](AGENTS.md) for AI and development instructions.
@@ -305,9 +376,11 @@ See [GENDESIGN.md](GENDESIGN.md) for design system provenance, and [AGENTS.md](A
 ```sh
 npm run typecheck    # Static TypeScript type check
 npm test             # Core logic and integration tests
-npm run build        # Build core, Electron main, and renderer bundles
+npm run build        # Build core, CLI, MCP, Electron main, and renderer bundles
+npm run build:cli    # Rebuild only standalone CLI / MCP bundles and packages/cli artifacts
+npm run cli:dev      # Run the CLI directly with tsx
 npm run test:ui      # Playwright desktop UI automation tests, only on explicit request
-npm run package      # Create local macOS DMG and ZIP packages
+npm run package      # Create local macOS DMG and ZIP packages (bundling bin/desicast and Codex plugin)
 ```
 
 The user verifies desktop interactions and visual results during routine work. AI agents must not automatically run `test:ui` or launch the app for verification. These Playwright tests launch real Electron windows and simulate interactions; run them only on explicit request, after `npm run build`. Packaging and local installation also require an explicit request. Run packaging and desktop automation sequentially. Packaged artifacts are saved to `release/`, containing `.app`, ZIP, and DMG bundles for the host architecture (verified on Apple Silicon). By default, packaging signs with the local Keychain's Apple Developer ID certificate (or `CSC_NAME` / `CSC_LINK`) using Hardened Runtime and `build/entitlements.mac.plist`, and runs Apple notarization when `APPLE_KEYCHAIN_PROFILE` or App Store Connect API environment variables are provided (set `DESICAST_NOTARIZE=0` to skip notarization, or `DESICAST_UNSIGNED=1` / `CSC_IDENTITY_AUTO_DISCOVERY=false` for an unsigned local build). Releases are never published automatically.
@@ -318,24 +391,83 @@ Vision regression tests use controlled mock responses. Reference-image descripti
 
 Desktop directory-control checks use repository metadata fixtures through Electron IPC; core integration tests exercise HTTPS Git against a local repository. These UI checks do not establish current public GitHub availability.
 
-### MCP Server & CLI
+### MCP Server, Standalone CLI & Codex Plugin
+
+#### 1. Install the Standalone CLI (No Electron Required)
+
+The standalone CLI package lives in `packages/cli` (package name `desicast`, requiring only Node.js 24+ and `sharp`, with zero Electron dependencies):
+
+```sh
+npm install -g desicast
+# or
+pnpm add -g desicast
+```
+
+If you install the macOS desktop app (`DesiCast.app`), it automatically bundles the same CLI at `/Applications/DesiCast.app/Contents/Resources/bin/desicast` (symlinkable into `/usr/local/bin/desicast` or `~/.local/bin/desicast`), while retaining `desicast-mcp` for backward compatibility.
+
+Common CLI commands:
+
+```sh
+desicast search arrow                                    # Search public and team icons
+desicast preview search --out ./preview.png              # Render a labeled PNG contact sheet
+desicast get public:lucide:search --target react --out ./src/icons
+desicast source add --name Team --url https://github.com/org/icons --dir svg
+desicast source sync <sourceId>                          # Sync a team Git repository
+desicast library list --installed                        # List active public Iconify libraries
+desicast library add heroicons                           # Enable a public Iconify library
+desicast model add --base-url https://api.openai.com/v1 --model gpt-4o-mini --api-key-env OPENAI_API_KEY
+desicast mcp                                             # Start the stdio MCP server
+desicast setup mcp --client codex --write                # Register DesiCast MCP in Codex
+desicast setup codex --install                           # Install the DesiCast Codex plugin
+desicast doctor                                          # Diagnose runtime, data store, and Codex status
+```
+
+#### 2. Install the Codex Plugin (Preview & Operate Directly in Codex)
+
+Install via the CLI or directly from this repository as a Codex marketplace:
+
+```sh
+# Option 1: Install via CLI (works with npm / pnpm or DesiCast.app)
+desicast setup codex --install
+
+# Option 2: Add this repository directly as a Codex plugin marketplace
+codex plugin marketplace add .
+codex plugin add desicast@desicast
+```
+
+The plugin bundles `.mcp.json` (auto-detecting an installed `desicast` CLI or `DesiCast.app` bundled CLI) and `skills/desicast/SKILL.md`, enabling full workflows inside Codex without opening the Electron desktop client:
+
+- Interactive MCP Apps browser (`ui://desicast/browser.html`) in MCP Apps-capable hosts such as Codex App, with live SVG grid, light/dark preview inversion, target/size/color controls, code copy, and library management;
+- Numbered `#1..#16` PNG contact sheets via `preview_icons` in any Codex session (including terminal CLI) for immediate visual comparison before calling `get_icon`;
+- Direct library and repository management tools inside Codex (for private repositories requiring a personal access token, configure the secret locally via `desicast source add --private --token-env <VAR>` so tokens never enter chat history).
+
+#### 3. Desktop MCP Configuration & Development
 
 Click the MCP badge at the bottom of the sidebar to open the "MCP Configuration" modal. Switch between ChatGPT (Codex), Claude code, and Other to copy the installation-specific registration command for Codex or Claude Code, or generic JSON for other clients. The Claude Code command uses `--transport stdio --scope user` to make DesiCast available across the current user's projects; after running it, enter `/mcp` in a new Claude Code session to check the connection. The modal header row shows only client selection and keeps a fixed 640 × 615px size within the viewport height limit, with independent code scrolling so client switches and configuration loading do not resize the modal. The footer’s "Test connection" action checks the local stdio MCP server and reports tool and source counts. Commands include the library data directory and, in development, the required Electron environment variable. For development:
 
 ```sh
+npm run cli        # Run compiled CLI
+npm run cli:dev    # Run CLI directly with tsx
 npm run mcp        # Run compiled MCP server
 npm run mcp:dev    # Run MCP server directly with tsx
 ```
 
-MCP stdout is strictly reserved for JSON-RPC protocol communications. Available tools:
+MCP stdout is strictly reserved for JSON-RPC protocol communications. The registered MCP Apps UI resource is `ui://desicast/browser.html` (`text/html;profile=mcp-app`). Available tools:
 
-| Tool Name               | Input Parameters & Output Description                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `list_sources`          | Lists configured sources, synchronization status, and icon counts without credentials                  |
-| `search_icons`          | `query`, optional `sourceId`, `collection`, `limit`, `offset`; returns compact metadata                |
-| `get_icon`              | `id`, `target`, optional `size`, `color`; returns generated code, relative asset files, and provenance |
-| `search_icons_by_image` | Absolute `imagePath`, optional source filter; requires configured vision model and permission          |
-| `sync_repository`       | `sourceId`; updates the local Git snapshot for the specified repository                                |
+| Tool Name               | Input Parameters & Output Description                                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `list_sources`          | Lists configured sources, synchronization status, and icon counts without credentials                                               |
+| `search_icons`          | `query`, optional `sourceId`, `collection`, `limit`, `offset`; returns compact metadata plus MCP Apps view payload                  |
+| `browse_icons`          | Opens or refreshes the interactive MCP Apps icon browser (`ui://desicast/browser.html`) with sanitized SVG previews                 |
+| `preview_icons`         | `query` or `ids` (up to 16), optional `theme`; returns a labeled PNG contact sheet (`image/png`) and metadata for visual comparison |
+| `get_icon`              | `id`, `target`, optional `size`, `color`; returns generated code, relative asset files, and provenance                              |
+| `search_icons_by_image` | Absolute `imagePath`, optional source filter; requires configured vision model and permission                                       |
+| `sync_repository`       | `sourceId`; updates the local Git snapshot for the specified repository                                                             |
+| `list_public_libraries` | Searches or lists available and active Iconify public icon libraries                                                                |
+| `add_public_library`    | `id`; enables an Iconify public library prefix (for example `heroicons`, `ph`, `ri`)                                                |
+| `remove_public_library` | `id`; removes or hides an Iconify public library from search scope                                                                  |
+| `add_repository`        | Adds a read-only HTTPS team Git repository (private repos reuse local Git / `gh` / `glab` auth; never accepts raw tokens in MCP)    |
+| `remove_repository`     | `sourceId`; removes the local repository index and credential without modifying the remote repository                               |
 
 `target` supports `svg`, `html`, `react`, `vue`, and `swiftui`. The MCP server does not modify user projects directly; agents persist returned resources into their own workspaces. Query tools are declared read-only, and repository synchronization is declared as local state updates.
 

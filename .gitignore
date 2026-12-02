@@ -1,5 +1,8 @@
 /node_modules/
 /dist/
+/packages/cli/dist/
+/packages/cli/plugin/
+/packages/cli/LICENSE
 /release/
 /.work/
 /test-results/
