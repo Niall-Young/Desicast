@@ -49,7 +49,7 @@
   border-radius: var(--nico-border-radius-sm);
   background: transparent;
   color: var(--nico-color-text-subtlest);
-  font-size: var(--nico-font-size-xs);
+  font-size: var(--nico-font-size-sm);
   font-weight: var(--nico-font-weight-medium);
   line-height: var(--nico-line-height-xs);
   text-align: left;
