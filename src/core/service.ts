@@ -322,7 +322,7 @@ export class IconService {
       (visionOnly && !this.store.source("public")?.allowVision)
     )
       return { icons: team.slice(offset, offset + limit), total: team.length };
-    if (team.length >= offset + limit)
+    if (visionOnly && team.length >= offset + limit)
       return { icons: team.slice(offset, offset + limit), total: team.length };
     try {
       const publicOffset = Math.max(0, offset - team.length),
@@ -337,10 +337,11 @@ export class IconService {
       return {
         icons: [...teamPage, ...result.icons.filter(isEligible)],
         total: team.length + result.total,
+        ...(result.warning ? { warning: result.warning } : {}),
       };
     } catch (error) {
       console.warn(
-        `[DesiCast] 公共图库检索失败 (${query || input.collection || "featured"}):`,
+        `[DesiCast] 公共图库检索失败 (${query || input.collection || "all"}):`,
         error instanceof Error ? error.message : String(error),
       );
       return {

@@ -174,3 +174,174 @@ test("Offline keyword and vision search exclude foreign cache and hidden librari
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("All-icons browse aggregates custom and visible system catalogs with accurate totals and pagination", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-all-icons-"));
+  const catalogs: Record<string, string[]> = {
+    lucide: ["alpha", "beta"],
+    tabler: ["gamma", "delta"],
+    uil: ["epsilon"],
+    mingcute: ["zeta"],
+    ic: ["eta"],
+    eva: ["hidden-a", "hidden-b"],
+  };
+  const requests: URL[] = [];
+  const service = new IconService(
+    directory,
+    new MemorySecrets(),
+    async (input) => {
+      const url = new URL(String(input));
+      requests.push(url);
+      if (url.pathname === "/collections")
+        return Response.json(
+          Object.fromEntries(
+            Object.entries(catalogs).map(([id, names]) => [
+              id,
+              { name: id, total: names.length },
+            ]),
+          ),
+        );
+      if (url.pathname === "/collection") {
+        const prefix = url.searchParams.get("prefix") ?? "";
+        const names = catalogs[prefix];
+        if (!names) return new Response("not found", { status: 404 });
+        return Response.json({ uncategorized: names });
+      }
+      if (url.pathname === "/search") {
+        return Response.json({
+          icons: ["lucide:alpha", "tabler:gamma"],
+          total: 100,
+        });
+      }
+      if (url.pathname.endsWith(".svg")) return new Response(svg);
+      return new Response("unavailable", { status: 404 });
+    },
+  );
+  try {
+    service.store.saveSource({
+      id: "team",
+      name: "Team",
+      kind: "repository",
+      allowVision: true,
+      iconCount: 0,
+    });
+    service.store.cache(
+      Array.from({ length: 5 }, (_, index) => ({
+        id: `team:icon-${index}`,
+        name: `icon-${index}`,
+        collection: "Team",
+        sourceId: "team",
+        svg,
+        sourceUrl: "https://example.com/team",
+      })),
+    );
+    service.store.saveSetting("library-preferences", {
+      eva: { hidden: true },
+    });
+
+    const page1 = await service.search({ query: "", limit: 3, offset: 0 });
+    assert.equal(page1.total, 12);
+    assert.deepEqual(
+      page1.icons.map((icon) => icon.id),
+      ["team:icon-0", "team:icon-1", "team:icon-2"],
+    );
+    assert.ok(
+      requests.every(
+        (url) => !url.pathname.endsWith(".svg") && !url.pathname.endsWith(".json"),
+      ),
+    );
+    assert.ok(
+      requests.every((url) => url.searchParams.get("prefix") !== "eva"),
+    );
+
+    const page2 = await service.search({ query: "", limit: 3, offset: 3 });
+    assert.equal(page2.total, 12);
+    assert.deepEqual(
+      page2.icons.map((icon) => icon.id),
+      ["team:icon-3", "team:icon-4", "public:lucide:alpha"],
+    );
+
+    const page3 = await service.search({ query: "", limit: 3, offset: 6 });
+    assert.equal(page3.total, 12);
+    assert.deepEqual(
+      page3.icons.map((icon) => icon.id),
+      ["public:lucide:beta", "public:tabler:delta", "public:tabler:gamma"],
+    );
+
+    const page4 = await service.search({ query: "", limit: 3, offset: 9 });
+    assert.equal(page4.total, 12);
+    assert.deepEqual(
+      page4.icons.map((icon) => icon.id),
+      ["public:uil:epsilon", "public:mingcute:zeta", "public:ic:eta"],
+    );
+
+    const beforeKeywordCount = requests.length;
+    const keywordPage1 = await service.search({
+      query: "icon",
+      limit: 3,
+      offset: 0,
+    });
+    assert.equal(keywordPage1.total, 105);
+    assert.deepEqual(
+      keywordPage1.icons.map((icon) => icon.id),
+      ["team:icon-0", "team:icon-1", "team:icon-2"],
+    );
+    assert.ok(
+      requests
+        .slice(beforeKeywordCount)
+        .every(
+          (url) =>
+            !url.pathname.endsWith(".svg") && !url.pathname.endsWith(".json"),
+        ),
+    );
+  } finally {
+    service.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("All-icons browse tolerates partial system catalog failures with a warning", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "desicast-partial-all-"));
+  const service = new IconService(
+    directory,
+    new MemorySecrets(),
+    async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/collections")
+        return Response.json({
+          lucide: { name: "Lucide", total: 1 },
+          tabler: { name: "Tabler", total: 1 },
+          uil: { name: "Unicons", total: 1 },
+          mingcute: { name: "MingCute", total: 1 },
+          ic: { name: "Google Material", total: 1 },
+          eva: { name: "Eva", total: 1 },
+        });
+      if (url.pathname === "/collection") {
+        const prefix = url.searchParams.get("prefix") ?? "";
+        if (prefix === "tabler") return new Response("error", { status: 500 });
+        return Response.json({ uncategorized: [`${prefix}-icon`] });
+      }
+      if (url.pathname.endsWith(".svg")) return new Response(svg);
+      return new Response("unavailable", { status: 404 });
+    },
+  );
+  try {
+    const result = await service.search({ query: "", limit: 10, offset: 0 });
+    assert.equal(result.total, 5);
+    assert.deepEqual(
+      result.icons.map((icon) => icon.id),
+      [
+        "public:lucide:lucide-icon",
+        "public:uil:uil-icon",
+        "public:mingcute:mingcute-icon",
+        "public:ic:ic-icon",
+        "public:eva:eva-icon",
+      ],
+    );
+    assert.ok(result.warning);
+    assert.doesNotMatch(result.warning, /[。.]$/);
+  } finally {
+    service.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

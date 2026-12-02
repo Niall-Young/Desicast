@@ -38,57 +38,6 @@ export function translateQuery(query: string) {
     result = result.replaceAll(key, value);
   return result;
 }
-const featured = [
-  "search",
-  "settings",
-  "house",
-  "user",
-  "folder",
-  "file",
-  "copy",
-  "check",
-  "x",
-  "plus",
-  "arrow-right",
-  "arrow-left",
-  "download",
-  "upload",
-  "image",
-  "bell",
-  "heart",
-  "star",
-  "calendar",
-  "clock",
-  "mail",
-  "link",
-  "lock",
-  "unlock",
-  "menu",
-  "panel-left",
-  "code",
-  "terminal",
-  "globe",
-  "git-branch",
-  "layers",
-  "layout-grid",
-  "sliders-horizontal",
-  "filter",
-  "refresh-cw",
-  "trash-2",
-  "pencil",
-  "circle-help",
-  "external-link",
-  "chevron-down",
-  "chevron-right",
-  "eye",
-  "package",
-  "palette",
-  "sparkles",
-  "circle-check",
-  "circle-alert",
-  "cloud",
-];
-
 const DEFAULT_PUBLIC_API_HOSTS = [
   "https://api.iconify.design",
   "https://api.simplesvg.com",
@@ -102,6 +51,7 @@ export class PublicLibrary {
     private baseUrl: string = DEFAULT_PUBLIC_API_HOSTS[0],
   ) {}
   private directoryRequest?: Promise<Collection[]>;
+  private indexRequests = new Map<string, Promise<string[]>>();
   private isRetryableStatus(status: number) {
     return status === 408 || status === 429 || status >= 500;
   }
@@ -341,49 +291,110 @@ export class PublicLibrary {
     this.store.cache([icon]);
     return icon;
   }
+  private collectionIndex(collection: string): Promise<string[]> {
+    const pending = this.indexRequests.get(collection);
+    if (pending) return pending;
+    const request = this.loadCollectionIndex(collection).finally(() => {
+      this.indexRequests.delete(collection);
+    });
+    this.indexRequests.set(collection, request);
+    return request;
+  }
+  private async loadCollectionIndex(collection: string): Promise<string[]> {
+    const key = `collection-index:${collection}`;
+    const cached = this.store.setting<
+      { time: number; names: string[] } | undefined
+    >(key, undefined);
+    if (cached && cached.time >= Date.now() - 86_400_000) return cached.names;
+    try {
+      const response = await this.request(
+        `/collection?prefix=${encodeURIComponent(collection)}`,
+        20_000,
+      );
+      if (!response.ok)
+        throw new Error(`无法获取图库图标目录（HTTP ${response.status}）`);
+      const data = (await response.json()) as {
+        uncategorized?: string[];
+        categories?: Record<string, string[]>;
+      };
+      const names = [
+        ...new Set([
+          ...(data.uncategorized ?? []),
+          ...Object.values(data.categories ?? {}).flat(),
+        ]),
+      ].sort();
+      this.store.saveSetting(key, { time: Date.now(), names });
+      return names;
+    } catch (error) {
+      if (cached?.names.length) return cached.names;
+      throw error;
+    }
+  }
   async search(
     query: string,
     collection?: string,
     limit = 48,
     offset = 0,
     prefixes: readonly string[] = publicSearchCollections,
-  ): Promise<{ icons: Icon[]; total: number }> {
+  ): Promise<{ icons: Icon[]; total: number; warning?: string }> {
+    const safeOffset = Math.max(0, offset),
+      safeLimit = Math.max(0, limit);
     if (!collection && !prefixes.length) return { icons: [], total: 0 };
-    let ids: string[], total: number;
+    let page: string[] = [],
+      total = 0,
+      warning: string | undefined;
     if (!query.trim() && !collection) {
-      ids = featured.map((name) => `public:lucide:${name}`);
-      total = ids.length;
-    } else if (!query.trim() && collection) {
-      const key = `collection-index:${collection}`;
-      let index = this.store.setting<
-        { time: number; names: string[] } | undefined
-      >(key, undefined);
-      if (!index || index.time < Date.now() - 86_400_000) {
-        const response = await this.request(
-          `/collection?prefix=${encodeURIComponent(collection)}`,
-          20_000,
-        );
-        if (!response.ok)
-          throw new Error(`无法获取图库图标目录（HTTP ${response.status}）`);
-        const data = (await response.json()) as {
-          uncategorized?: string[];
-          categories?: Record<string, string[]>;
-        };
-        const names = [
-          ...new Set([
-            ...(data.uncategorized ?? []),
-            ...Object.values(data.categories ?? {}).flat(),
-          ]),
-        ].sort();
-        index = { time: Date.now(), names };
-        this.store.saveSetting(key, index);
+      const results = await Promise.allSettled(
+        prefixes.map(async (prefix) => ({
+          prefix,
+          names: await this.collectionIndex(prefix),
+        })),
+      );
+      const entries: { prefix: string; names: string[] }[] = [];
+      let firstError: unknown,
+        failed = 0;
+      for (const result of results) {
+        if (result.status === "fulfilled") entries.push(result.value);
+        else {
+          failed++;
+          firstError ??= result.reason;
+        }
       }
-      ids = index.names.map((name) => `public:${collection}:${name}`);
-      total = ids.length;
+      if (!entries.length)
+        throw firstError instanceof Error
+          ? firstError
+          : new Error("无法获取图库图标目录，请检查网络");
+      if (failed > 0)
+        warning = "部分系统图库目录加载失败，当前结果可能不完整";
+      total = entries.reduce((sum, entry) => sum + entry.names.length, 0);
+      let remainingOffset = safeOffset,
+        remainingLimit = safeLimit;
+      for (const entry of entries) {
+        if (remainingLimit <= 0) break;
+        if (remainingOffset >= entry.names.length) {
+          remainingOffset -= entry.names.length;
+          continue;
+        }
+        const slice = entry.names.slice(
+          remainingOffset,
+          remainingOffset + remainingLimit,
+        );
+        for (const name of slice) page.push(`public:${entry.prefix}:${name}`);
+        remainingOffset = 0;
+        remainingLimit -= slice.length;
+      }
+    } else if (!query.trim() && collection) {
+      const names = await this.collectionIndex(collection);
+      total = names.length;
+      page = safeLimit
+        ? names
+            .slice(safeOffset, safeOffset + safeLimit)
+            .map((name) => `public:${collection}:${name}`)
+        : [];
     } else {
       const params = new URLSearchParams({
         query: translateQuery(query) || "icon",
-        limit: String(Math.min(999, offset + limit)),
+        limit: "999",
       });
       if (collection) params.set("prefix", collection);
       else params.set("prefixes", prefixes.join(","));
@@ -395,19 +406,21 @@ export class PublicLibrary {
         total?: number;
       };
       const rawIcons = Array.isArray(data.icons) ? data.icons : [];
-      ids = rawIcons
+      const ids = rawIcons
         .filter((id) =>
           collection
             ? id.split(":")[0] === collection
             : prefixes.includes(id.split(":")[0]),
         )
         .map((id) => `public:${id}`);
-      total =
+      total = Math.max(
+        0,
         Math.min(data.total ?? rawIcons.length, 999) -
-        (rawIcons.length - ids.length);
+          (rawIcons.length - ids.length),
+      );
+      page = safeLimit ? ids.slice(safeOffset, safeOffset + safeLimit) : [];
     }
-    const page = ids.slice(offset, offset + limit),
-      icons: Icon[] = [];
+    const icons: Icon[] = [];
     if (page.length) await this.prefetch(page).catch(() => {});
     for (let start = 0; start < page.length; start += 12) {
       const batch = await Promise.allSettled(
@@ -418,6 +431,6 @@ export class PublicLibrary {
     }
     if (page.length && !icons.length)
       throw new Error("无法下载图标预览，请检查网络");
-    return { icons, total };
+    return warning ? { icons, total, warning } : { icons, total };
   }
 }
