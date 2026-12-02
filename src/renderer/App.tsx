@@ -1881,12 +1881,6 @@ function RepositorySettings({
               <RepositoryEmptyState onAdd={() => edit()} />
             )}
       </div>
-      <div className="settings-note">
-        仓库只读同步，不会提交或推送。更新失败时保留上一份缓存。
-        <br />
-        私有仓库请先在本机授权 Git、gh 或 glab 后读取仓库；不支持 SSH 地址或 Git
-        子模块。
-      </div>
     </div>
   );
 }
