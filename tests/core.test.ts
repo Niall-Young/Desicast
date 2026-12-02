@@ -369,6 +369,7 @@ test("Global vision excludes disabled libraries before limiting candidates", asy
       });
       const dataUrl = "data:image/png;base64,aGVsbG8=";
       const result = await service.vision({ dataUrl });
+      assert.deepEqual(result.keywords, ["search"]);
       assert.deepEqual(
         result.icons.map((candidate) => candidate.id),
         ["enabled:search", "public:lucide:search"],

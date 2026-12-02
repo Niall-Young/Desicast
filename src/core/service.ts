@@ -419,6 +419,7 @@ export class IconService {
     return {
       icons: results.slice(0, input.limit ?? 12),
       total: results.length,
+      keywords,
       warning:
         [
           ...(failedQueries

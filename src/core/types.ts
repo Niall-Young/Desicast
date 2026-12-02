@@ -61,6 +61,7 @@ export interface SearchResult {
   icons: Icon[];
   total: number;
   warning?: string;
+  keywords?: string[];
 }
 export interface ExportInput {
   id: string;

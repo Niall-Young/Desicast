@@ -1,12 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { Button as BaseButton } from "@base-ui/react/button";
-import {
-  CloseRegular,
-  PicAIRegular,
-  Upload2Regular,
-} from "@mingcute/react/core-regular";
+import { PicAIRegular, Upload2Regular } from "@mingcute/react/core-regular";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import {
   Modal,
   ModalBody,
@@ -23,7 +18,6 @@ export function VisualSearchModal({
   onOpenChange,
   modelReady,
   scopeLabel,
-  hasReference,
   pasting,
   onPickFile,
   onDropFile,
@@ -33,7 +27,6 @@ export function VisualSearchModal({
   onOpenChange: (open: boolean) => void;
   modelReady: boolean;
   scopeLabel: string;
-  hasReference: boolean;
   pasting: boolean;
   onPickFile: () => void;
   onDropFile: (file: File) => void;
@@ -84,7 +77,7 @@ export function VisualSearchModal({
         onDrop={handleDrop}
       >
         <ModalHeader closeLabel="关闭以图搜图弹窗">
-          <ModalTitle>{hasReference ? "更换参考图" : "以图搜图"}</ModalTitle>
+          <ModalTitle>以图搜图</ModalTitle>
         </ModalHeader>
 
         <ModalBody className="visual-modal-body">
@@ -141,86 +134,6 @@ export function VisualSearchModal({
         </ModalBody>
       </ModalContent>
     </Modal>
-  );
-}
-
-export function VisualSearchToast({
-  reference,
-  busy,
-  resultCount,
-  error,
-  onReplace,
-  onRetry,
-  onCancel,
-}: {
-  reference: string;
-  busy: boolean;
-  resultCount: number;
-  error?: string;
-  onReplace: () => void;
-  onRetry: () => void;
-  onCancel: () => void;
-}) {
-  const statusText = busy
-    ? "正在匹配相似图标"
-    : error
-      ? "以图搜图未完成"
-      : resultCount > 0
-        ? `找到 ${resultCount} 个相似图标`
-        : "未找到相似图标";
-
-  const subText = error ? error : "点击更换参考图";
-
-  return (
-    <div className="visual-toast-viewport" role="region" aria-label="当前视觉搜索">
-      <div
-        className="visual-toast"
-        data-state={busy ? "loading" : error ? "error" : "ready"}
-      >
-        <BaseButton
-          className="visual-toast-main"
-          title="点击更换参考图"
-          onClick={onReplace}
-        >
-          <span className="visual-toast-thumb">
-            <img src={reference} alt="图片搜索参考" />
-          </span>
-          <span className="visual-toast-copy">
-            <span className="visual-toast-status-row">
-              {busy && (
-                <Spinner
-                  role={undefined}
-                  aria-label={undefined}
-                  color="var(--nico-color-icon-subtle)"
-                  className="visual-toast-spinner"
-                />
-              )}
-              <span className="visual-toast-status">{statusText}</span>
-            </span>
-            <span className="visual-toast-sub" title={subText}>
-              {subText}
-            </span>
-          </span>
-        </BaseButton>
-
-        <div className="visual-toast-actions">
-          {error && !busy && (
-            <Button kind="tonal" size="sm" onClick={onRetry}>
-              重试
-            </Button>
-          )}
-          <IconButton
-            kind="plain"
-            size="sm"
-            aria-label="取消以图搜图"
-            title="取消以图搜图 (Esc)"
-            onClick={onCancel}
-          >
-            <CloseRegular size={16} aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
-    </div>
   );
 }
 

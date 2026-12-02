@@ -1,10 +1,6 @@
 import { flushSync } from "react-dom";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
-import {
-  VisualDropOverlay,
-  VisualSearchModal,
-  VisualSearchToast,
-} from "./VisualSearch";
+import { VisualDropOverlay, VisualSearchModal } from "./VisualSearch";
 import {
   hasDraggedFiles,
   shouldClearVisualOnEscape,
@@ -468,6 +464,9 @@ export function App() {
     setVisionError(undefined);
     setReference(undefined);
     setVisualModalOpen(false);
+    setQuery("");
+    setQueryInput("");
+    setOffset(0);
     if (focusSearch) searchInput.current?.focus();
   }
   function chooseSource(id: string) {
@@ -591,6 +590,8 @@ export function App() {
         collection: global ? undefined : collection || undefined,
       });
       if (current !== generation.current) return;
+      const recognized = value.keywords?.[0]?.trim() ?? "";
+      if (recognized) setQueryInput(recognized);
       setResult(value);
       setSelected(value.icons[0]);
       setDetailOpen(Boolean(value.icons.length));
@@ -1273,7 +1274,7 @@ export function App() {
                           <IconButton
                             kind="plain"
                             size="md"
-                            selected={visualModalOpen || Boolean(reference)}
+                            selected={visualModalOpen}
                             aria-label="以图搜图"
                             title="以图搜图（拖拽、上传或 ⌘V 粘贴）"
                             onClick={() => setVisualModalOpen(true)}
@@ -1324,9 +1325,6 @@ export function App() {
                   <div className="icon-results-region" aria-busy={iconsLoading}>
                     <div
                       className={`grid-scroll ${iconsLoading ? "is-loading" : ""}`}
-                      data-has-visual-toast={
-                        Boolean(visionEnabled && reference) || undefined
-                      }
                       inert={iconsLoading}
                     >
                       {result.icons.length ? (
@@ -1442,17 +1440,6 @@ export function App() {
                       )}
                     </div>
                     {iconsLoading && <IconLoading />}
-                    {visionEnabled && reference && (
-                      <VisualSearchToast
-                        reference={reference}
-                        busy={busy}
-                        resultCount={result.icons.length}
-                        error={visionError}
-                        onReplace={() => setVisualModalOpen(true)}
-                        onRetry={() => void searchImage(reference)}
-                        onCancel={() => clearVisualSearch()}
-                      />
-                    )}
                   </div>
                   <footer
                     className="grid-footer"
@@ -1473,7 +1460,6 @@ export function App() {
                       onOpenChange={setVisualModalOpen}
                       modelReady={modelReady}
                       scopeLabel={heading}
-                      hasReference={Boolean(reference)}
                       pasting={pastingClipboard}
                       onPickFile={() => fileInput.current?.click()}
                       onDropFile={(file) => void loadFile(file)}
