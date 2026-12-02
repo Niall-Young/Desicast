@@ -1,7 +1,6 @@
 import { useState, type DragEvent } from "react";
 import { Button as BaseButton } from "@base-ui/react/button";
 import {
-  ClipboardRegular,
   CloseRegular,
   PicAIRegular,
   Upload2Regular,
@@ -28,7 +27,6 @@ export function VisualSearchModal({
   pasting,
   onPickFile,
   onDropFile,
-  onPasteClipboard,
   onConfigureModel,
 }: {
   open: boolean;
@@ -39,7 +37,6 @@ export function VisualSearchModal({
   pasting: boolean;
   onPickFile: () => void;
   onDropFile: (file: File) => void;
-  onPasteClipboard: () => void;
   onConfigureModel: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -92,43 +89,37 @@ export function VisualSearchModal({
 
         <ModalBody className="visual-modal-body">
           {modelReady ? (
-            <>
-              <BaseButton
-                className="visual-modal-dropzone"
-                data-dragging={dragging || undefined}
-                onClick={onPickFile}
-              >
-                <span className="visual-modal-dropzone-icon" aria-hidden="true">
-                  {dragging ? (
-                    <PicAIRegular size={24} />
-                  ) : (
-                    <Upload2Regular size={24} />
-                  )}
-                </span>
-                <span className="visual-modal-dropzone-title">
-                  {dragging
+            <BaseButton
+              className="visual-modal-dropzone"
+              data-dragging={dragging || undefined}
+              disabled={pasting}
+              aria-busy={pasting || undefined}
+              onClick={onPickFile}
+            >
+              <span className="visual-modal-dropzone-icon" aria-hidden="true">
+                {pasting ? (
+                  <Spinner
+                    role={undefined}
+                    aria-label={undefined}
+                    color="var(--nico-color-icon-subtle)"
+                  />
+                ) : dragging ? (
+                  <PicAIRegular size={24} />
+                ) : (
+                  <Upload2Regular size={24} />
+                )}
+              </span>
+              <span className="visual-modal-dropzone-title">
+                {pasting
+                  ? "正在读取剪贴板图片"
+                  : dragging
                     ? "松开即可开始检索"
-                    : "拖入图片，或点击选择本地文件"}
-                </span>
-                <span className="visual-modal-dropzone-hint">
-                  {`在 ${scopeLabel} 中匹配 · PNG、JPEG、WebP · 最大 8 MB`}
-                </span>
-              </BaseButton>
-
-              <Button
-                kind="tonal"
-                size="md"
-                loading={pasting}
-                leftIcon={<ClipboardRegular size={16} />}
-                className="visual-modal-paste"
-                onClick={onPasteClipboard}
-              >
-                <span className="visual-modal-paste-label">粘贴剪贴板图片</span>
-                <span className="visual-modal-shortcut" aria-hidden="true">
-                  ⌘V
-                </span>
-              </Button>
-            </>
+                    : "拖入、点击上传或 ⌘V 粘贴图片"}
+              </span>
+              <span className="visual-modal-dropzone-hint">
+                {`在 ${scopeLabel} 中匹配 · PNG、JPEG、WebP · 最大 8 MB`}
+              </span>
+            </BaseButton>
           ) : (
             <div className="visual-modal-setup">
               <p className="visual-modal-setup-title">尚未配置视觉模型</p>

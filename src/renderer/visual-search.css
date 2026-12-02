@@ -12,10 +12,10 @@
 
 .visual-modal-dropzone {
   width: 100%;
-  min-height: 176px;
+  min-height: 184px;
   padding: 24px 20px;
   border: 1px dashed var(--nico-color-border-intense);
-  border-radius: var(--nico-border-radius-md);
+  border-radius: var(--nico-border-radius-sm);
   background: var(--nico-color-background-neutral-subtle);
   display: flex;
   flex-direction: column;
@@ -32,12 +32,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .visual-modal-dropzone:hover {
+  .visual-modal-dropzone:not(:disabled):hover {
     background: var(--nico-color-background-neutral-subtle-hover);
     border-color: var(--nico-color-border-brand);
   }
 
-  .visual-modal-dropzone:hover .visual-modal-dropzone-icon {
+  .visual-modal-dropzone:not(:disabled):hover .visual-modal-dropzone-icon {
     color: var(--nico-color-icon);
   }
 }
@@ -52,8 +52,13 @@
   transform: translateY(-2px);
 }
 
-.visual-modal-dropzone:active {
+.visual-modal-dropzone:not(:disabled):active {
   transform: scale(0.99);
+}
+
+.visual-modal-dropzone:disabled {
+  opacity: var(--nico-opaque-disabled);
+  cursor: default;
 }
 
 .visual-modal-dropzone:focus-visible {
@@ -82,26 +87,6 @@
   font-size: var(--nico-font-size-xs);
   line-height: 18px;
   color: var(--nico-color-text-subtlest);
-}
-
-.visual-modal-paste {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 8px;
-  padding-inline: 12px;
-}
-
-.visual-modal-paste-label {
-  flex: 1;
-  text-align: left;
-}
-
-.visual-modal-shortcut {
-  margin-left: auto;
-  font-size: var(--nico-font-size-xs);
-  line-height: 1;
-  color: var(--nico-color-text-subtlest);
-  letter-spacing: 0.02em;
 }
 
 .visual-modal-setup {

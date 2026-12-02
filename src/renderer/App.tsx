@@ -643,6 +643,11 @@ export function App() {
         void pasteHandlers.current.loadFile(file);
         return;
       }
+      if (visualModalOpen) {
+        event.preventDefault();
+        void pasteHandlers.current.pasteFromClipboard(false);
+        return;
+      }
       if (
         event.target !== searchInput.current &&
         !data?.getData("text/plain")
@@ -652,7 +657,7 @@ export function App() {
     };
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
-  }, [canDropOrPasteVision]);
+  }, [canDropOrPasteVision, visualModalOpen]);
   useEffect(() => {
     const resetDrag = () => {
       dragDepth.current = 0;
@@ -1472,7 +1477,6 @@ export function App() {
                       pasting={pastingClipboard}
                       onPickFile={() => fileInput.current?.click()}
                       onDropFile={(file) => void loadFile(file)}
-                      onPasteClipboard={() => void pasteFromClipboard()}
                       onConfigureModel={() => openSettings("model")}
                     />
                   )}
