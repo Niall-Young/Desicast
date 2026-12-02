@@ -1,6 +1,10 @@
 import { flushSync } from "react-dom";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
-import { VisualDropOverlay, VisualSearchTray } from "./VisualSearch";
+import {
+  VisualDropOverlay,
+  VisualSearchModal,
+  VisualSearchToast,
+} from "./VisualSearch";
 import {
   hasDraggedFiles,
   shouldClearVisualOnEscape,
@@ -264,8 +268,7 @@ export function App() {
   const [reference, setReference] = useState<string>(),
     [visionResult, setVisionResult] = useState(false),
     [visionError, setVisionError] = useState<string>(),
-    [visualTrayOpen, setVisualTrayOpen] = useState(false),
-    [visualTrayCollapsed, setVisualTrayCollapsed] = useState(false),
+    [visualModalOpen, setVisualModalOpen] = useState(false),
     [pastingClipboard, setPastingClipboard] = useState(false),
     [draggingFile, setDraggingFile] = useState(false);
   const dragDepth = useRef(0);
@@ -458,16 +461,13 @@ export function App() {
       alive = false;
     };
   }, [selected?.id, selected?.svg, target]);
-  function clearVisualSearch(focusSearch = false, closeTray = false) {
+  function clearVisualSearch(focusSearch = false) {
     generation.current++;
     setBusy(false);
     setVisionResult(false);
     setVisionError(undefined);
     setReference(undefined);
-    if (closeTray) {
-      setVisualTrayOpen(false);
-      setVisualTrayCollapsed(false);
-    }
+    setVisualModalOpen(false);
     if (focusSearch) searchInput.current?.focus();
   }
   function chooseSource(id: string) {
@@ -477,8 +477,7 @@ export function App() {
     setVisionResult(false);
     setVisionError(undefined);
     setReference(undefined);
-    setVisualTrayOpen(false);
-    setVisualTrayCollapsed(false);
+    setVisualModalOpen(false);
     setSourceId(id);
     setCollection("");
     setOffset(0);
@@ -568,8 +567,7 @@ export function App() {
   async function searchImage(dataUrl: string, global = false) {
     if (global ? !globalVisionEnabled : !visionEnabled) return;
     if (!modelReady) {
-      setVisualTrayOpen(false);
-      setVisualTrayCollapsed(false);
+      setVisualModalOpen(false);
       openSettings("model");
       message.add({
         title: "请先配置视觉模型，再使用以图搜图",
@@ -581,8 +579,7 @@ export function App() {
       // Settle navigation before starting the request in its new scope.
       flushSync(() => chooseSource(""));
     }
-    setVisualTrayOpen(true);
-    setVisualTrayCollapsed(false);
+    setVisualModalOpen(false);
     setVisionError(undefined);
     setReference(dataUrl);
     const current = ++generation.current;
@@ -669,7 +666,7 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    if (page !== "library" || (!reference && !visualTrayOpen)) return;
+    if (page !== "library" || !reference) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       const hasOpenOverlay =
@@ -677,6 +674,7 @@ export function App() {
         mcpOpen ||
         globalSearchOpen ||
         addLibraryOpen ||
+        visualModalOpen ||
         Boolean(removeLibrary) ||
         Boolean(configureLibrary) ||
         Boolean(
@@ -694,19 +692,14 @@ export function App() {
         return;
       }
       event.preventDefault();
-      if (reference) {
-        clearVisualSearch(false, true);
-      } else {
-        setVisualTrayOpen(false);
-        setVisualTrayCollapsed(false);
-      }
+      clearVisualSearch();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     page,
     reference,
-    visualTrayOpen,
+    visualModalOpen,
     settingsOpen,
     mcpOpen,
     globalSearchOpen,
@@ -1240,70 +1233,49 @@ export function App() {
               </section>
             ) : page === "library" ? (
               <div className="library-layout">
-                <div className="library-column">
-                  <section className="library-main">
-                    <div className="search-toolbar">
-                      <SearchBox
-                        ref={searchInput}
-                        wrapperClassName="main-search"
-                        size="md"
-                        aria-label="搜索图标"
-                        placeholder="搜索图标名称"
-                        value={queryInput}
-                        onValueChange={setQueryInput}
-                        onKeyDown={(event) => {
-                          if (
-                            event.key !== "Enter" ||
-                            event.nativeEvent.isComposing ||
-                            event.nativeEvent.keyCode === 229
-                          ) {
-                            return;
-                          }
-                          event.preventDefault();
-                          if (reference) {
-                            setVisionResult(false);
-                            setVisionError(undefined);
-                            setReference(undefined);
-                            setVisualTrayOpen(false);
-                            setVisualTrayCollapsed(false);
-                          }
-                          setQuery(queryInput.trim());
-                          setOffset(0);
-                          setRevision((value) => value + 1);
-                        }}
-                      />
-                      <div className="grid-toolbar-actions">
-                        <div className="grid-search-actions">
-                          {visionEnabled && (
-                            <IconButton
-                              kind="plain"
-                              size="md"
-                              selected={visualTrayOpen || Boolean(reference)}
-                              aria-label="以图搜图"
-                              aria-expanded={
-                                visualTrayOpen && !visualTrayCollapsed
-                              }
-                              title="以图搜图（拖拽、选图或 ⌘V 粘贴）"
-                              onClick={() => {
-                                if (!visualTrayOpen) {
-                                  setVisualTrayOpen(true);
-                                  setVisualTrayCollapsed(false);
-                                  return;
-                                }
-                                if (visualTrayCollapsed) {
-                                  setVisualTrayCollapsed(false);
-                                  return;
-                                }
-                                if (reference) {
-                                  setVisualTrayCollapsed(true);
-                                } else {
-                                  setVisualTrayOpen(false);
-                                }
-                              }}
-                            >
-                              <PicAIRegular size={16} aria-hidden="true" />
-                            </IconButton>
-                          )}
+                <section className="library-main">
+                  <div className="search-toolbar">
+                    <SearchBox
+                      ref={searchInput}
+                      wrapperClassName="main-search"
+                      size="md"
+                      aria-label="搜索图标"
+                      placeholder="搜索图标名称"
+                      value={queryInput}
+                      onValueChange={setQueryInput}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== "Enter" ||
+                          event.nativeEvent.isComposing ||
+                          event.nativeEvent.keyCode === 229
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        if (reference) {
+                          setVisionResult(false);
+                          setVisionError(undefined);
+                          setReference(undefined);
+                        }
+                        setQuery(queryInput.trim());
+                        setOffset(0);
+                        setRevision((value) => value + 1);
+                      }}
+                    />
+                    <div className="grid-toolbar-actions">
+                      <div className="grid-search-actions">
+                        {visionEnabled && (
+                          <IconButton
+                            kind="plain"
+                            size="md"
+                            selected={visualModalOpen || Boolean(reference)}
+                            aria-label="以图搜图"
+                            title="以图搜图（拖拽、上传或 ⌘V 粘贴）"
+                            onClick={() => setVisualModalOpen(true)}
+                          >
+                            <PicAIRegular size={16} aria-hidden="true" />
+                          </IconButton>
+                        )}
                         <IconButton
                           kind="plain"
                           size="md"
@@ -1347,6 +1319,9 @@ export function App() {
                   <div className="icon-results-region" aria-busy={iconsLoading}>
                     <div
                       className={`grid-scroll ${iconsLoading ? "is-loading" : ""}`}
+                      data-has-visual-toast={
+                        Boolean(visionEnabled && reference) || undefined
+                      }
                       inert={iconsLoading}
                     >
                       {result.icons.length ? (
@@ -1437,19 +1412,15 @@ export function App() {
                               )}
                               <Button
                                 kind="ghost"
-                                onClick={() => {
-                                  setVisualTrayOpen(true);
-                                  setVisualTrayCollapsed(false);
-                                  fileInput.current?.click();
-                                }}
+                                onClick={() => setVisualModalOpen(true)}
                               >
                                 更换图片
                               </Button>
                               <Button
                                 kind="plain"
-                                onClick={() => clearVisualSearch(true, true)}
+                                onClick={() => clearVisualSearch(true)}
                               >
-                                移除参考图
+                                取消以图搜图
                               </Button>
                             </div>
                           ) : (
@@ -1466,6 +1437,17 @@ export function App() {
                       )}
                     </div>
                     {iconsLoading && <IconLoading />}
+                    {visionEnabled && reference && (
+                      <VisualSearchToast
+                        reference={reference}
+                        busy={busy}
+                        resultCount={result.icons.length}
+                        error={visionError}
+                        onReplace={() => setVisualModalOpen(true)}
+                        onRetry={() => void searchImage(reference)}
+                        onCancel={() => clearVisualSearch()}
+                      />
+                    )}
                   </div>
                   <footer
                     className="grid-footer"
@@ -1480,32 +1462,21 @@ export function App() {
                       onPageChange={(value) => setOffset((value - 1) * 48)}
                     />
                   </footer>
-                  </section>
-                  {visionEnabled && visualTrayOpen && (
-                    <VisualSearchTray
-                      collapsed={visualTrayCollapsed}
-                      onToggleCollapse={() =>
-                        setVisualTrayCollapsed((value) => !value)
-                      }
-                      onClose={() => clearVisualSearch(false, true)}
+                  {visionEnabled && (
+                    <VisualSearchModal
+                      open={visualModalOpen}
+                      onOpenChange={setVisualModalOpen}
                       modelReady={modelReady}
-                      reference={reference}
-                      busy={busy}
-                      resultCount={result.icons.length}
                       scopeLabel={heading}
-                      error={visionError}
+                      hasReference={Boolean(reference)}
                       pasting={pastingClipboard}
                       onPickFile={() => fileInput.current?.click()}
                       onDropFile={(file) => void loadFile(file)}
                       onPasteClipboard={() => void pasteFromClipboard()}
-                      onRemoveReference={() => clearVisualSearch(false, false)}
-                      onRetry={() => {
-                        if (reference) void searchImage(reference);
-                      }}
                       onConfigureModel={() => openSettings("model")}
                     />
                   )}
-                </div>
+                </section>
                 {detailMounted && (
                   <aside
                     className={`detail ${detailOpen ? "" : "detail-exit"}`}

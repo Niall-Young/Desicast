@@ -364,9 +364,9 @@ test("Image upload searches directly using the configured local vision endpoint"
     await page
       .locator("input[type=file]")
       .setInputFiles({ name: "reference.png", mimeType: "image/png", buffer });
-    await expect(page.locator(".visual-tray-thumb-card img")).toBeVisible();
+    await expect(page.locator(".visual-toast-thumb img")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "移除参考图" }),
+      page.getByRole("button", { name: "取消以图搜图" }),
     ).toBeVisible();
     await expect(
       page.getByRole("dialog", { name: "用图片寻找相似图标" }),
