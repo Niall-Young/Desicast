@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import {
   mkdtemp,
@@ -15,8 +15,173 @@ import { randomUUID } from "node:crypto";
 import { Store } from "./store";
 import { sanitizeSvg } from "./svg";
 import type { Icon, Source, SecretStore } from "./types";
-import { gitProxyEnv, localCredential } from "./repository-access";
+import { gitProxyEnv, localCredential, mergedPath } from "./repository-access";
 const exec = promisify(execFile);
+const MAX_SVG_BYTES = 1_000_000;
+const MAX_REPOSITORY_ICONS = 50_000;
+
+interface ExecErrorLike {
+  code?: string | number;
+  killed?: boolean;
+  signal?: string | null;
+  stderr?: string | Buffer;
+  message?: string;
+}
+
+class SyncValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SyncValidationError";
+  }
+}
+
+function errorStderr(error: unknown): string {
+  const value = (error as ExecErrorLike | undefined)?.stderr;
+  if (typeof value === "string") return value;
+  if (Buffer.isBuffer(value)) return value.toString("utf8");
+  return "";
+}
+
+export function classifyGitSyncError(error: unknown, branch: string): string {
+  const err = error as ExecErrorLike | undefined;
+  const stderr = errorStderr(error);
+  const message = typeof err?.message === "string" ? err.message : "";
+  const combined = `${stderr}\n${message}`;
+  if (err?.code === "ENOENT") {
+    return "未检测到 Git，请先安装 Git 后重试";
+  }
+  if (
+    err?.killed ||
+    err?.code === "ETIMEDOUT" ||
+    /timed out|operation timed out|timeout/i.test(combined)
+  ) {
+    return "Git 同步超时，请检查网络连接或代理设置后重试";
+  }
+  if (/remote branch .* not found|couldn't find remote ref/i.test(combined)) {
+    return `未找到分支 ${branch}，请检查分支名称是否正确`;
+  }
+  if (
+    /authentication failed|could not read username|could not read password|invalid username or token|401|403|permission denied|terminal prompts disabled|access denied/i.test(
+      combined,
+    )
+  ) {
+    return "仓库认证失败，请检查访问令牌或本机 Git / gh / glab 授权";
+  }
+  if (
+    /repository not found|does not appear to be a git repository|\b404\b/i.test(
+      combined,
+    )
+  ) {
+    return "未找到该仓库，请检查仓库地址或访问权限";
+  }
+  if (
+    /could not resolve host|failed to connect|proxy|ssl|tls|gnutls|schannel|unable to access|connection reset|empty reply|recv failure|early eof|network is unreachable|cannot communicate securely/i.test(
+      combined,
+    )
+  ) {
+    return "网络连接失败，请检查网络或系统代理设置后重试";
+  }
+  return "Git 同步失败，请检查仓库地址、分支、访问凭证和网络";
+}
+
+function isTransientNetworkError(error: unknown): boolean {
+  const err = error as ExecErrorLike | undefined;
+  if (err?.code === "ENOENT" || err?.killed || err?.code === "ETIMEDOUT") {
+    return false;
+  }
+  const combined = `${errorStderr(error)}\n${typeof err?.message === "string" ? err.message : ""}`;
+  return /ssl_error_syscall|ssl_connect|connection reset|empty reply|recv failure|early eof|unexpected disconnect|rpc failed/i.test(
+    combined,
+  );
+}
+
+function shouldFallbackFromPartialClone(error: unknown): boolean {
+  if (error instanceof SyncValidationError) return false;
+  const err = error as ExecErrorLike | undefined;
+  if (err?.code === "ENOENT" || err?.killed || err?.code === "ETIMEDOUT") {
+    return false;
+  }
+  const combined = `${errorStderr(error)}\n${typeof err?.message === "string" ? err.message : ""}`;
+  if (
+    /authentication failed|could not read username|could not read password|invalid username or token|401|403|permission denied|terminal prompts disabled|access denied|remote branch .* not found|couldn't find remote ref|repository not found|\b404\b|timed out|operation timed out/i.test(
+      combined,
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+interface TreeEntry {
+  mode: string;
+  type: string;
+  path: string;
+}
+
+function parseLsTreeEntries(output: string): TreeEntry[] {
+  const entries: TreeEntry[] = [];
+  for (const record of output.split("\0")) {
+    if (!record) continue;
+    const tab = record.indexOf("\t");
+    if (tab < 0) continue;
+    const meta = record.slice(0, tab).trim().split(/\s+/);
+    if (meta.length < 3) continue;
+    const [mode, type] = meta;
+    const path = record.slice(tab + 1);
+    entries.push({ mode, type, path });
+  }
+  return entries;
+}
+
+function escapeSparseCheckoutPattern(path: string): string {
+  const escaped = path
+    .replace(/([\\*?[\]])/g, "\\$1")
+    .replace(/ $/g, "\\ ");
+  return `/${escaped}`;
+}
+
+async function applySparseCheckoutPatterns(
+  tree: string,
+  patterns: string[],
+  env: NodeJS.ProcessEnv,
+) {
+  await exec(
+    "git",
+    ["-C", tree, "-c", "core.hooksPath=/dev/null", "sparse-checkout", "init", "--no-cone"],
+    { env, timeout: 30_000 },
+  );
+  await new Promise<void>((resolvePromise, reject) => {
+    const child = spawn(
+      "git",
+      [
+        "-C",
+        tree,
+        "-c",
+        "core.hooksPath=/dev/null",
+        "sparse-checkout",
+        "set",
+        "--no-cone",
+        "--stdin",
+      ],
+      { env, stdio: ["pipe", "ignore", "pipe"] },
+    );
+    let stderr = "";
+    const timer = setTimeout(() => child.kill(), 30_000);
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolvePromise();
+      else reject(new Error(stderr.trim() || `sparse-checkout exited ${code}`));
+    });
+    child.stdin.end(`${patterns.join("\n")}\n`);
+  });
+}
 
 export function repositoryUrl(value: string): string {
   let url: URL;
@@ -76,13 +241,13 @@ export async function indexRepository(
       const path = join(folder, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile() && /\.svg$/i.test(entry.name)) {
-        if (icons.length >= 50_000)
+        if (icons.length >= MAX_REPOSITORY_ICONS)
           throw new Error("仓库图标超过首版 50,000 个上限，请缩小索引目录");
         const rel = relative(directory, path).split(sep).join("/");
         if (seen.has(rel)) continue;
         seen.add(rel);
         try {
-          if ((await stat(path)).size > 1_000_000) throw new Error("SVG 过大");
+          if ((await stat(path)).size > MAX_SVG_BYTES) throw new Error("SVG 过大");
           const svg = sanitizeSvg(await readFile(path, "utf8"));
           icons.push({
             id: `${source.id}:${rel}`,
@@ -126,8 +291,14 @@ export async function syncRepository(
   let temporary: string | undefined;
   try {
     temporary = await mkdtemp(join(staging, "sync-"));
+    const url = repositoryUrl(source.url!);
+    const branch = source.branch || "main";
+    const directories = repositoryDirectories(source.directories ?? ["."]);
     const savedToken = await secrets.get(`repository:${id}`);
-    const local = savedToken ? undefined : await localCredential(source.url!);
+    const local =
+      savedToken || source.access === "public"
+        ? undefined
+        : await localCredential(url);
     const token = savedToken ?? local?.password;
     const helper = join(temporary, "credentials.sh");
     await writeFile(
@@ -136,9 +307,11 @@ export async function syncRepository(
       { mode: 0o700 },
     );
     const tree = join(temporary, "tree");
-    const proxyEnv = await gitProxyEnv(source.url!);
-    const env = {
+    const proxyEnv = await gitProxyEnv(url);
+    const path = mergedPath(process.env.PATH);
+    const env: NodeJS.ProcessEnv = {
       ...process.env,
+      ...(path ? { PATH: path } : {}),
       ...proxyEnv,
       GIT_TERMINAL_PROMPT: "0",
       GIT_ASKPASS: "/usr/bin/false",
@@ -146,38 +319,140 @@ export async function syncRepository(
       GIT_CONFIG_GLOBAL: "/dev/null",
       DESICAST_GIT_USER: local?.username || source.username || "oauth2",
       DESICAST_GIT_TOKEN: token ?? "",
-      DESICAST_GIT_HOST: new URL(source.url!).host,
+      DESICAST_GIT_HOST: new URL(url).host,
     };
+    const gitBaseArgs = [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "credential.helper=",
+      "-c",
+      `credential.helper=!'${helper.replaceAll("'", "'\\''")}'`,
+      "-c",
+      "protocol.file.allow=never",
+      "-c",
+      "http.version=HTTP/1.1",
+    ];
+    const runGit = async (
+      args: string[],
+      options?: { timeout?: number; onRetry?: () => Promise<void> },
+    ) => {
+      const execOptions = {
+        env,
+        timeout: options?.timeout ?? 120_000,
+        maxBuffer: 8 * 1024 * 1024,
+      };
+      try {
+        return await exec("git", [...gitBaseArgs, ...args], execOptions);
+      } catch (error) {
+        if (!isTransientNetworkError(error)) throw error;
+        await options?.onRetry?.();
+        await new Promise((done) => setTimeout(done, 600));
+        return exec("git", [...gitBaseArgs, ...args], execOptions);
+      }
+    };
+    const resetTree = () => rm(tree, { recursive: true, force: true });
     try {
-      await exec(
-        "git",
-        [
-          "-c",
-          "core.hooksPath=/dev/null",
-          "-c",
-          "credential.helper=",
-          "-c",
-          `credential.helper=!'${helper.replaceAll("'", "'\\''")}'`,
-          "-c",
-          "protocol.file.allow=never",
-          "-c",
-          "http.version=HTTP/1.1",
-          "clone",
-          "--depth=1",
-          "--single-branch",
-          "--no-tags",
-          "--branch",
-          source.branch || "main",
-          "--",
-          repositoryUrl(source.url!),
-          tree,
-        ],
-        { env, timeout: 120_000, maxBuffer: 1024 * 1024 },
+      let partialCompleted = false;
+      try {
+        await runGit(
+          [
+            "clone",
+            "--depth=1",
+            "--single-branch",
+            "--no-tags",
+            "--no-checkout",
+            "--filter=blob:none",
+            "--branch",
+            branch,
+            "--",
+            url,
+            tree,
+          ],
+          { onRetry: resetTree },
+        );
+        const treeOutput = (
+          await exec("git", ["-C", tree, "ls-tree", "-r", "-t", "-z", "HEAD"], {
+            env,
+            timeout: 30_000,
+            maxBuffer: 16 * 1024 * 1024,
+          })
+        ).stdout;
+        const entries = parseLsTreeEntries(treeOutput);
+        const treeDirs = new Set<string>();
+        for (const entry of entries) {
+          if (entry.type === "tree" && entry.mode === "040000") {
+            treeDirs.add(entry.path);
+          }
+        }
+        for (const selected of directories) {
+          if (selected !== "." && !treeDirs.has(selected)) {
+            throw new SyncValidationError(`未找到指定目录：${selected}`);
+          }
+        }
+        const svgPaths: string[] = [];
+        const seenPaths = new Set<string>();
+        for (const entry of entries) {
+          if (entry.type !== "blob" || entry.mode === "120000") continue;
+          if (!/\.svg$/i.test(entry.path.slice(entry.path.lastIndexOf("/") + 1)))
+            continue;
+          const inSelected = directories.some(
+            (selected) =>
+              selected === "." || entry.path.startsWith(`${selected}/`),
+          );
+          if (!inSelected || seenPaths.has(entry.path)) continue;
+          seenPaths.add(entry.path);
+          if (entry.path.includes("\n") || entry.path.includes("\r")) {
+            throw new Error("newline-path");
+          }
+          svgPaths.push(entry.path);
+          if (svgPaths.length > MAX_REPOSITORY_ICONS) {
+            throw new SyncValidationError(
+              "仓库图标超过首版 50,000 个上限，请缩小索引目录",
+            );
+          }
+        }
+        if (svgPaths.length > 0) {
+          await applySparseCheckoutPatterns(
+            tree,
+            svgPaths.map(escapeSparseCheckoutPattern),
+            env,
+          );
+          await runGit(["-C", tree, "checkout", "HEAD"]);
+        }
+        for (const selected of directories) {
+          if (selected !== ".") {
+            await mkdir(resolve(tree, selected), { recursive: true });
+          }
+        }
+        partialCompleted = true;
+      } catch (partialError) {
+        if (!shouldFallbackFromPartialClone(partialError)) throw partialError;
+        await rm(tree, { recursive: true, force: true });
+      }
+      if (!partialCompleted) {
+        await runGit(
+          [
+            "clone",
+            "--depth=1",
+            "--single-branch",
+            "--no-tags",
+            "--branch",
+            branch,
+            "--",
+            url,
+            tree,
+          ],
+          { onRetry: resetTree },
+        );
+      }
+    } catch (gitError) {
+      if (gitError instanceof SyncValidationError) throw gitError;
+      const reason = classifyGitSyncError(gitError, branch);
+      console.warn(
+        `[DesiCast] 仓库同步失败 (${source.name}, ${branch}): ${reason}`,
       );
-    } catch {
-      throw new Error(
-        "Git 同步失败：请检查仓库地址、分支、访问凭证和网络（需要安装 Git）",
-      );
+      throw new Error(reason);
     }
     const commit = (
       await exec("git", ["-C", tree, "rev-parse", "HEAD"], { env })

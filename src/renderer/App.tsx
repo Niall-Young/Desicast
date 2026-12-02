@@ -62,7 +62,7 @@ import {
 } from "@mingcute/react/core-regular";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
-import { GithubFilled } from "@mingcute/react/core-filled";
+import { GithubFilled, WarningFilled } from "@mingcute/react/core-filled";
 import { IconButton } from "@/components/ui/icon-button";
 import { useMessage } from "@/components/ui/message";
 import { SearchBox } from "@/components/ui/search-box";
@@ -1039,6 +1039,7 @@ export function App() {
               />
               <RepositorySettings
                 sources={teams}
+                syncingIds={syncingLibraryIds}
                 onRemove={(source) =>
                   setRemoveLibrary({
                     id: source.id,
@@ -1695,6 +1696,7 @@ export function App() {
                         })
                       }
                       sources={teams}
+                      syncingIds={syncingLibraryIds}
                       onRefresh={() => {
                         refreshSources();
                         setRevision((value) => value + 1);
@@ -1855,16 +1857,36 @@ export function App() {
   );
 }
 
+function formatRepositoryUrl(url?: string) {
+  if (!url) return "";
+  return url.replace(/^https?:\/\//i, "").replace(/\.git$/i, "");
+}
+
+function formatSyncTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (sameDay) return `今天 ${time}`;
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${time}`;
+}
+
 function RepositorySettings({
   onRemove,
   sources,
+  syncingIds,
   onRefresh,
   onSync,
-  onError,
   onNotice,
 }: {
   onRemove: (source: Source) => void;
   sources: Source[];
+  syncingIds?: ReadonlySet<string>;
   onRefresh: () => void;
   onSync: (source: Source) => void;
   onError: (err: unknown) => void;
@@ -1910,68 +1932,142 @@ function RepositorySettings({
           onNotice={onNotice}
         />
       )}
-      <div className="repository-list">
-        {sources.length
-          ? sources.map((source) => (
+      {sources.length ? (
+        <div className="settings-list repository-list">
+          {sources.map((source) => {
+            const isSyncing = Boolean(syncingIds?.has(source.id));
+            const displayUrl = formatRepositoryUrl(source.url);
+            const fullSyncTime = source.syncedAt
+              ? new Date(source.syncedAt).toLocaleString()
+              : undefined;
+            return (
               <div className="repository-row" key={source.id}>
-                <div className="repository-icon">
-                  <FolderRegular size={22} />
-                </div>
-                <div className="repository-main">
-                  <h2>{source.name}</h2>
-                  <p title={source.url}>{source.url}</p>
-                  <div className="repository-meta">
-                    <span>{source.branch}</span>
-                    <span>{source.iconCount} 个图标</span>
-                    <span>{source.commit?.slice(0, 8) ?? "等待首次同步"}</span>
-                    {source.hasCredential && <span>私有凭证已保存</span>}
+                <div className="repository-row-main">
+                  <div className="repository-identity">
+                    <div className="repository-icon" aria-hidden="true">
+                      <FolderRegular size={18} />
+                    </div>
+                    <div className="repository-main">
+                      <div className="repository-title-line">
+                        <span className="repository-name" title={source.name}>
+                          {source.name}
+                        </span>
+                        <StatusIndicator
+                          className="repository-status"
+                          color={
+                            isSyncing
+                              ? "information"
+                              : source.error
+                                ? "negative"
+                                : source.syncedAt
+                                  ? "positive"
+                                  : "neutral"
+                          }
+                        >
+                          {isSyncing
+                            ? "同步中"
+                            : source.error
+                              ? "需检查"
+                              : source.syncedAt
+                                ? "已同步"
+                                : "待同步"}
+                        </StatusIndicator>
+                        {source.hasCredential && (
+                          <span className="repository-tag">私有凭证</span>
+                        )}
+                      </div>
+                      <p className="repository-meta-line">
+                        {displayUrl && (
+                          <span className="repository-url" title={source.url}>
+                            {displayUrl}
+                          </span>
+                        )}
+                        <span className="repository-sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>{source.branch}</span>
+                        <span className="repository-sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="repository-stat">
+                          {source.iconCount} 个图标
+                        </span>
+                        <span className="repository-sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <span
+                          className={
+                            source.commit
+                              ? "repository-commit"
+                              : "repository-stat"
+                          }
+                        >
+                          {source.commit?.slice(0, 7) ?? "等待首次同步"}
+                        </span>
+                        {source.syncedAt && (
+                          <>
+                            <span
+                              className="repository-sep"
+                              aria-hidden="true"
+                            >
+                              ·
+                            </span>
+                            <span
+                              className="repository-stat"
+                              title={`上次同步 ${fullSyncTime}`}
+                            >
+                              更新于 {formatSyncTime(source.syncedAt)}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
                   </div>
-                  {source.error && (
-                    <div className="repository-error">{source.error}</div>
-                  )}
-                  {source.syncedAt && (
-                    <span className="hint">
-                      上次同步 {new Date(source.syncedAt).toLocaleString()}
-                    </span>
-                  )}
+                  <div className="repository-actions">
+                    <Button
+                      size="sm"
+                      kind="tonal"
+                      loading={isSyncing}
+                      onClick={() => onSync(source)}
+                    >
+                      同步
+                    </Button>
+                    <Button
+                      size="sm"
+                      kind="plain"
+                      disabled={isSyncing}
+                      onClick={() => edit(source)}
+                    >
+                      编辑
+                    </Button>
+                    <Button
+                      size="sm"
+                      kind="plain"
+                      color="negative"
+                      disabled={isSyncing}
+                      onClick={() => onRemove(source)}
+                    >
+                      移除
+                    </Button>
+                  </div>
                 </div>
-                <div className="repository-actions">
-                  <StatusIndicator
-                    color={
-                      source.error
-                        ? "negative"
-                        : source.syncedAt
-                          ? "positive"
-                          : "neutral"
-                    }
-                  >
-                    {source.error
-                      ? "需检查"
-                      : source.syncedAt
-                        ? "已同步"
-                        : "待同步"}
-                  </StatusIndicator>
-                  <Button size="sm" kind="ghost" onClick={() => onSync(source)}>
-                    同步
-                  </Button>
-                  <Button size="sm" kind="plain" onClick={() => edit(source)}>
-                    编辑
-                  </Button>
-                  <Button
-                    size="sm"
-                    kind="plain"
-                    color="negative"
-                    onClick={() => onRemove(source)}
-                  >
-                    移除
-                  </Button>
-                </div>
+                {source.error && !isSyncing && (
+                  <div className="repository-error-banner" role="alert">
+                    <WarningFilled
+                      size={14}
+                      className="repository-error-icon"
+                      aria-hidden="true"
+                    />
+                    <span>{source.error}</span>
+                  </div>
+                )}
               </div>
-            ))
-          : !showForm && (
-              <RepositoryEmptyState onAdd={() => edit()} />
-            )}
-      </div>
+            );
+          })}
+        </div>
+      ) : (
+        !showForm && <RepositoryEmptyState onAdd={() => edit()} />
+      )}
     </div>
   );
 }

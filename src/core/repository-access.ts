@@ -14,7 +14,7 @@ const proxyEnvKeys = [
   "ALL_PROXY",
 ] as const;
 
-function mergedPath(current: string | undefined): string | undefined {
+export function mergedPath(current: string | undefined): string | undefined {
   if (process.platform !== "darwin") return current;
   const parts = (current ?? "").split(":").filter(Boolean);
   for (const dir of macOsExtraPaths) {
