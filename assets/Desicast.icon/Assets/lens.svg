@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>DesiCast Dual Lens — Optical Intersection Lens</title>
+  <defs>
+    <radialGradient id="orangeLensGrad" cx="0" cy="0" r="1" gradientTransform="translate(474 460) rotate(45) scale(242)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF8338"/>
+      <stop offset="0.46" stop-color="#F24E09"/>
+      <stop offset="1" stop-color="#C43303"/>
+    </radialGradient>
+  </defs>
+  <path d="M 623 391.73 L 623 525 A 98 98 0 0 1 525 623 L 391.73 623 A 201 201 0 0 1 623 391.73 Z" fill="url(#orangeLensGrad)"/>
+</svg>

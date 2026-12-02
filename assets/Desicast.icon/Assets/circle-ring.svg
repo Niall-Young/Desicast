@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>DesiCast Dual Lens — Circle Ring</title>
+  <defs>
+    <linearGradient id="circleRingGrad" x1="325" y1="325" x2="855" y2="855" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3A3D47"/>
+      <stop offset="0.52" stop-color="#1E2027"/>
+      <stop offset="1" stop-color="#13141A"/>
+    </linearGradient>
+  </defs>
+  <path fill-rule="evenodd" d="M 590 325 A 265 265 0 1 1 590 855 A 265 265 0 1 1 590 325 Z M 590 397 A 193 193 0 1 0 590 783 A 193 193 0 1 0 590 397 Z" fill="url(#circleRingGrad)"/>
+</svg>
