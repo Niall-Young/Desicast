@@ -99,7 +99,7 @@ import type {
 import { api, initialSettings, svgUrl, isMonochrome } from "./api";
 import { clipboardImage } from "./clipboard-image";
 
-type Page = "home" | "library" | "repositories" | "model" | "appearance";
+type Page = "home" | "library";
 const publicLibraryOrigins: Record<string, string> = {
   lucide: "https://lucide.dev",
   tabler: "https://tabler.io/icons",
@@ -162,23 +162,6 @@ function ChangeBadge({ changes }: { changes?: LibraryChanges }) {
       aria-label={`未读变更：${description}`}
       title={description}
     />
-  );
-}
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className="field">
-      <span className="field-title">{label}</span>
-      {children}
-      {hint && <span className="hint">{hint}</span>}
-    </label>
   );
 }
 
@@ -404,16 +387,21 @@ export function App() {
     pendingExportDirection = useRef<"forward" | "backward">("forward"),
     lastExportIconId = useRef<string | undefined>(undefined);
   const sourceSnapshot = useRef(""),
+    fullSourceSnapshot = useRef(""),
     catalogSnapshot = useRef("");
   const refreshSources = () =>
     api<Source[]>("sources").then((value) => {
       const next = JSON.stringify(
         value.map((source) => [source.id, source.commit, source.iconCount]),
       );
+      const fullNext = JSON.stringify(value);
       if (sourceSnapshot.current && sourceSnapshot.current !== next)
         setRevision((revision) => revision + 1);
       sourceSnapshot.current = next;
-      setSources(value);
+      if (fullSourceSnapshot.current !== fullNext) {
+        fullSourceSnapshot.current = fullNext;
+        setSources(value);
+      }
     });
   const refreshCollections = (force = false) =>
     api<Collection[]>("collections", force).then((value) => {
@@ -453,10 +441,23 @@ export function App() {
       () => refreshCollections(true).catch(() => {}),
       3_600_000,
     );
-    const timer = setInterval(() => refreshSources().catch(() => {}), 4000);
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") {
+        refreshSources().catch(() => {});
+      }
+    };
+    const unsubscribeSources = window.desicast?.onSourcesChanged?.(() => {
+      refreshSources().catch(() => {});
+    });
+    window.addEventListener("focus", refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    const timer = setInterval(refreshIfVisible, 30_000);
     return () => {
       clearInterval(timer);
       clearInterval(collectionTimer);
+      unsubscribeSources?.();
+      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
     };
   }, []);
   useEffect(() => {
@@ -942,9 +943,6 @@ export function App() {
   const titles: Record<Page, string> = {
     home: "首页",
     library: heading,
-    repositories: "团队仓库",
-    model: "视觉模型",
-    appearance: "外观",
   };
   return (
     <div
@@ -1147,7 +1145,6 @@ export function App() {
                   setRevision((value) => value + 1);
                 }}
                 onSync={sync}
-                onError={report}
                 onNotice={flash}
               />
             </div>
@@ -1405,7 +1402,7 @@ export function App() {
                   />
                 </div>
               </section>
-            ) : page === "library" ? (
+            ) : (
               <div className="library-layout">
                 <section className="library-main">
                   <div className="search-toolbar">
@@ -1769,97 +1766,6 @@ export function App() {
                   </aside>
                 )}
               </div>
-            ) : (
-              <div className="settings-scroll">
-                {page === "repositories" ? (
-                  <>
-                    {defaultLibraries.some(
-                      (library) => libraryPreferences[library.id]?.hidden,
-                    ) && (
-                      <div className="removed-public-libraries">
-                        <h2>已移除的公共图标库</h2>
-                        {defaultLibraries
-                          .filter(
-                            (library) => libraryPreferences[library.id]?.hidden,
-                          )
-                          .map((library) => (
-                            <Button
-                              key={library.id}
-                              kind="ghost"
-                              onClick={() =>
-                                saveLibrary(library.id, {
-                                  hidden: false,
-                                }).catch(report)
-                              }
-                            >
-                              重新添加{" "}
-                              {libraryPreferences[library.id]?.name ??
-                                library.name}
-                            </Button>
-                          ))}
-                      </div>
-                    )}
-                    <RepositorySettings
-                      onRemove={(source) =>
-                        setRemoveLibrary({
-                          id: source.id,
-                          name: source.name,
-                          public: false,
-                        })
-                      }
-                      sources={teams}
-                      syncingIds={syncingLibraryIds}
-                      onRefresh={() => {
-                        refreshSources();
-                        setRevision((value) => value + 1);
-                      }}
-                      onSync={sync}
-                      onError={report}
-                      onNotice={flash}
-                    />
-                  </>
-                ) : page === "model" ? (
-                  <ModelSettings
-                    settings={settings}
-                    onSettings={setSettings}
-                    onError={report}
-                    onNotice={flash}
-                  />
-                ) : (
-                  <div className="settings-content">
-                    <div className="settings-intro">
-                      <h1>让工作空间适合你</h1>
-                      <p>界面使用 Gendesign 组件与 Nico 主题。</p>
-                    </div>
-                    <Field label="外观">
-                      <Select
-                        aria-label="外观主题"
-                        items={[
-                          { value: "system", label: "跟随系统" },
-                          { value: "light", label: "浅色" },
-                          { value: "dark", label: "深色" },
-                        ]}
-                        value={settings.theme}
-                        onValueChange={(value) => {
-                          if (!value) return;
-                          const next = {
-                            ...settings,
-                            theme: value as Settings["theme"],
-                          };
-                          api<Settings>("saveSettings", { settings: next })
-                            .then(setSettings)
-                            .catch(report);
-                        }}
-                      />
-                    </Field>
-                    <div className="settings-note">
-                      DesiCast 0.3.0 · 本地图库与零常驻 CLI
-                      <br />
-                      图标本身保留来源的视觉风格
-                    </div>
-                  </div>
-                )}
-              </div>
             )}
           </main>
         </div>
@@ -1987,7 +1893,6 @@ function RepositorySettings({
   syncingIds?: ReadonlySet<string>;
   onRefresh: () => void;
   onSync: (source: Source) => void;
-  onError: (err: unknown) => void;
   onNotice: (message: string) => void;
 }) {
   const [editing, setEditing] = useState<Source>();
@@ -1998,15 +1903,6 @@ function RepositorySettings({
   }
   return (
     <div className="settings-content wide settings-library-block">
-      <div className="settings-intro intro-row">
-        <div>
-          <h1>团队图标，一个来源</h1>
-          <p>连接 GitHub 或 GitLab，让团队维护的 SVG 随时可用</p>
-        </div>
-        <Button leftIcon={<AddRegular size={16} />} onClick={() => edit()}>
-          添加仓库
-        </Button>
-      </div>
       <div className="settings-subsection-header">
         <div>
           <h3>自定义仓库</h3>

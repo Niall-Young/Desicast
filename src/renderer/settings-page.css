@@ -83,13 +83,8 @@
 .settings-cell p {
   margin: 0;
 }
-.settings-cell-description,
-.settings-section-description {
+.settings-cell-description {
   color: var(--nico-color-text-subtlest);
-}
-.settings-section-description {
-  margin: -4px 0 12px;
-  line-height: 22px;
 }
 .settings-cell [data-slot="select-wrapper"] {
   width: 160px;
@@ -101,9 +96,6 @@
   max-width: none;
   margin: 0;
   padding: 0;
-}
-.settings-sections .settings-intro {
-  display: none;
 }
 .settings-sections .settings-content form {
   border: 1px solid var(--nico-color-border);
@@ -158,19 +150,9 @@
   display: inline-flex;
   margin: 0;
 }
-.settings-sections .consent-row {
-  margin-top: 0;
-  padding: 12px 0;
-}
 .settings-sections .repository-empty {
   border: 0;
   padding: 32px 16px;
-}
-.settings-sections .field-title {
-  font-size: 14px;
-  font-weight: var(--nico-font-weight-regular);
-  line-height: 22px;
-  color: var(--nico-color-text-subtle);
 }
 
 .settings-cell + .settings-cell {

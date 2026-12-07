@@ -62,6 +62,29 @@ export class PublicLibrary {
     string,
     { revision: string; preview: CollectionPreview }
   >();
+  private catalogCache?: {
+    version: number;
+    time: number;
+    items: Collection[];
+    byId: Map<string, Collection>;
+  };
+  private readCatalog() {
+    if (this.catalogCache?.version === this.store.settingsVersion) {
+      return this.catalogCache;
+    }
+    const cached = this.store.setting<{ time: number; items: Collection[] }>(
+      "collections",
+      { time: 0, items: [] },
+    );
+    const byId = new Map(cached.items.map((item) => [item.id, item]));
+    this.catalogCache = {
+      version: this.store.settingsVersion,
+      time: cached.time,
+      items: cached.items,
+      byId,
+    };
+    return this.catalogCache;
+  }
   private isRetryableStatus(status: number) {
     return status === 408 || status === 429 || status >= 500;
   }
@@ -89,62 +112,71 @@ export class PublicLibrary {
   }
   private async prefetch(ids: string[]) {
     const collections = await this.collections();
+    const byId = new Map(collections.map((item) => [item.id, item]));
     const groups = new Map<string, string[]>();
     for (const id of ids) {
       if (!/^public:[a-z0-9-]+:[a-z0-9-]+$/.test(id)) continue;
       const [, prefix, name] = id.split(":");
-      const metadata = collections.find((item) => item.id === prefix);
+      const metadata = byId.get(prefix);
       const cached = this.store.icon(id);
       if (
         !metadata ||
         (cached && cached.publicRevision === this.publicRevision(metadata))
       )
         continue;
-      groups.set(prefix, [...(groups.get(prefix) ?? []), name]);
+      const list = groups.get(prefix);
+      if (list) list.push(name);
+      else groups.set(prefix, [name]);
     }
     // One icon-set payload replaces many SVG requests, including aliases and
     // transforms through Iconify's renderer. Existing SVG retrieval is fallback.
-    for (const [prefix, names] of groups) {
-      try {
-        const response = await this.request(
-          `/${prefix}.json?${new URLSearchParams({ icons: [...new Set(names)].join(",") })}`,
-          15_000,
-        );
-        if (!response.ok) continue;
-        const data = (await response.json()) as Parameters<
-          typeof getIconData
-        >[0];
-        if (data.prefix !== prefix) continue;
-        const metadata = collections.find((item) => item.id === prefix)!;
-        for (const name of names) {
-          const artwork = getIconData(data, name);
-          if (!artwork) continue;
-          const rendered = iconToSVG(artwork);
-          const attributes = Object.entries(rendered.attributes)
-            .map(([key, value]) => `${key}="${value}"`)
-            .join(" ");
-          const svg = sanitizeSvg(
-            `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${rendered.body}</svg>`,
-          );
-          this.store.cache([
-            {
-              id: `public:${prefix}:${name}`,
-              name,
-              sourceId: "public",
-              collection: prefix,
-              svg,
-              publicRevision: this.publicRevision(metadata),
-              sourceUrl:
-                metadata.authorUrl ??
-                `https://icon-sets.iconify.design/${prefix}/${name}/`,
-              license: metadata.license,
-              licenseUrl: metadata.licenseUrl,
-            },
-          ]);
-        }
-      } catch {
-        /* Keep individual SVG retrieval and cached fallback available. */
-      }
+    const entries = [...groups.entries()];
+    for (let start = 0; start < entries.length; start += 4) {
+      await Promise.all(
+        entries.slice(start, start + 4).map(async ([prefix, names]) => {
+          try {
+            const response = await this.request(
+              `/${prefix}.json?${new URLSearchParams({ icons: [...new Set(names)].join(",") })}`,
+              15_000,
+            );
+            if (!response.ok) return;
+            const data = (await response.json()) as Parameters<
+              typeof getIconData
+            >[0];
+            if (data.prefix !== prefix) return;
+            const metadata = byId.get(prefix)!;
+            const revision = this.publicRevision(metadata);
+            const batch: Icon[] = [];
+            for (const name of names) {
+              const artwork = getIconData(data, name);
+              if (!artwork) continue;
+              const rendered = iconToSVG(artwork);
+              const attributes = Object.entries(rendered.attributes)
+                .map(([key, value]) => `${key}="${value}"`)
+                .join(" ");
+              const svg = sanitizeSvg(
+                `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${rendered.body}</svg>`,
+              );
+              batch.push({
+                id: `public:${prefix}:${name}`,
+                name,
+                sourceId: "public",
+                collection: prefix,
+                svg,
+                publicRevision: revision,
+                sourceUrl:
+                  metadata.authorUrl ??
+                  `https://icon-sets.iconify.design/${prefix}/${name}/`,
+                license: metadata.license,
+                licenseUrl: metadata.licenseUrl,
+              });
+            }
+            if (batch.length) this.store.cache(batch);
+          } catch {
+            /* Keep individual SVG retrieval and cached fallback available. */
+          }
+        }),
+      );
     }
   }
   collections(force = false): Promise<Collection[]> {
@@ -155,20 +187,16 @@ export class PublicLibrary {
     return this.directoryRequest;
   }
   private withChanges(items: Collection[]) {
+    const changesById = this.store.settingsByPrefix<Collection["changes"]>(
+      "collection-changes:",
+    );
     return items.map((item) => ({
       ...item,
-      changes:
-        this.store.setting<Collection["changes"]>(
-          `collection-changes:${item.id}`,
-          undefined,
-        ) ?? undefined,
+      changes: changesById.get(item.id) ?? undefined,
     }));
   }
   private async loadCollections(force: boolean): Promise<Collection[]> {
-    const cached = this.store.setting<{ time: number; items: Collection[] }>(
-      "collections",
-      { time: 0, items: [] },
-    );
+    const cached = this.readCatalog();
     if (!force && cached.time > Date.now() - 86_400_000)
       return this.withChanges(cached.items);
     try {
@@ -273,9 +301,7 @@ export class PublicLibrary {
   }
   async get(id: string): Promise<Icon> {
     const cached = this.store.icon(id);
-    const metadata = this.store
-      .setting<{ items: Collection[] }>("collections", { items: [] })
-      .items.find((item) => item.id === id.split(":")[1]);
+    const metadata = this.readCatalog().byId.get(id.split(":")[1]);
     if (
       cached &&
       (!metadata || cached.publicRevision === this.publicRevision(metadata))

@@ -96,40 +96,50 @@ export async function renderIconContactSheet(
     );
   }
 
-  for (let index = 0; index < items.length; index++) {
-    const icon = items[index];
-    const col = index % columns;
-    const row = Math.floor(index / columns);
-    const x = padding + col * (tileWidth + gap);
-    const y = padding + headerHeight + row * (tileHeight + gap);
-
-    cardsSvg.push(
-      `<rect x="${x}" y="${y}" width="${tileWidth}" height="${tileHeight}" rx="12" fill="${palette.card}" stroke="${palette.border}" stroke-width="1"/>`,
-      `<rect x="${x + 10}" y="${y + 10}" width="32" height="20" rx="6" fill="${palette.badgeBg}"/>`,
-      `<text x="${x + 26}" y="${y + 24}" text-anchor="middle" fill="${palette.badgeText}" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', monospace" font-size="11" font-weight="600">#${index + 1}</text>`,
-      `<text x="${x + tileWidth / 2}" y="${y + 128}" text-anchor="middle" fill="${palette.label}" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="13" font-weight="500">${escapeXml(truncateLabel(icon.name, 20))}</text>`,
-      `<text x="${x + tileWidth / 2}" y="${y + 148}" text-anchor="middle" fill="${palette.meta}" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="11">${escapeXml(truncateLabel(icon.collection, 22))}</text>`,
-    );
-
-    try {
-      const safeSvg = normalizedSvg(icon.svg, iconSize, palette.iconColor);
-      const renderedIcon = await sharpLib(Buffer.from(safeSvg), { density: 144 })
-        .resize(iconSize, iconSize, {
-          fit: "contain",
-          background: { r: 0, g: 0, b: 0, alpha: 0 },
+  const renderedTiles = await Promise.all(
+    items.map(async (icon, index) => {
+      const col = index % columns;
+      const row = Math.floor(index / columns);
+      const x = padding + col * (tileWidth + gap);
+      const y = padding + headerHeight + row * (tileHeight + gap);
+      const tileCards = [
+        `<rect x="${x}" y="${y}" width="${tileWidth}" height="${tileHeight}" rx="12" fill="${palette.card}" stroke="${palette.border}" stroke-width="1"/>`,
+        `<rect x="${x + 10}" y="${y + 10}" width="32" height="20" rx="6" fill="${palette.badgeBg}"/>`,
+        `<text x="${x + 26}" y="${y + 24}" text-anchor="middle" fill="${palette.badgeText}" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', monospace" font-size="11" font-weight="600">#${index + 1}</text>`,
+        `<text x="${x + tileWidth / 2}" y="${y + 128}" text-anchor="middle" fill="${palette.label}" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="13" font-weight="500">${escapeXml(truncateLabel(icon.name, 20))}</text>`,
+        `<text x="${x + tileWidth / 2}" y="${y + 148}" text-anchor="middle" fill="${palette.meta}" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="11">${escapeXml(truncateLabel(icon.collection, 22))}</text>`,
+      ];
+      try {
+        const safeSvg = normalizedSvg(icon.svg, iconSize, palette.iconColor);
+        const renderedIcon = await sharpLib(Buffer.from(safeSvg), {
+          density: 144,
         })
-        .png()
-        .toBuffer();
-      composites.push({
-        input: renderedIcon,
-        left: Math.round(x + (tileWidth - iconSize) / 2),
-        top: Math.round(y + 40),
-      });
-    } catch {
-      cardsSvg.push(
-        `<text x="${x + tileWidth / 2}" y="${y + 76}" text-anchor="middle" fill="${palette.meta}" font-family="sans-serif" font-size="11">SVG</text>`,
-      );
-    }
+          .resize(iconSize, iconSize, {
+            fit: "contain",
+            background: { r: 0, g: 0, b: 0, alpha: 0 },
+          })
+          .png()
+          .toBuffer();
+        return {
+          tileCards,
+          composite: {
+            input: renderedIcon,
+            left: Math.round(x + (tileWidth - iconSize) / 2),
+            top: Math.round(y + 40),
+          } as sharp.OverlayOptions,
+        };
+      } catch {
+        tileCards.push(
+          `<text x="${x + tileWidth / 2}" y="${y + 76}" text-anchor="middle" fill="${palette.meta}" font-family="sans-serif" font-size="11">SVG</text>`,
+        );
+        return { tileCards, composite: undefined };
+      }
+    }),
+  );
+
+  for (const tile of renderedTiles) {
+    cardsSvg.push(...tile.tileCards);
+    if (tile.composite) composites.push(tile.composite);
   }
 
   const baseSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
@@ -139,7 +149,7 @@ export async function renderIconContactSheet(
 
   const buffer = await sharpLib(Buffer.from(baseSvg))
     .composite(composites)
-    .png({ compressionLevel: 9 })
+    .png({ compressionLevel: 6 })
     .toBuffer();
 
   return {

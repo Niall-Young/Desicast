@@ -110,11 +110,6 @@
 .mcp-panel[inert] {
   display: none;
 }
-.mcp-panel .mcp-client-description {
-  color: var(--nico-color-text-subtle);
-  margin: 0;
-  line-height: 22px;
-}
 .mcp-code {
   border-radius: var(--nico-border-radius-sm);
   overflow: hidden;

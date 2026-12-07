@@ -18,10 +18,18 @@ import type { SecretStore } from "./types";
 const exec = promisify(execFile);
 
 export class KeychainSecrets implements SecretStore {
-  constructor(private service = "com.niallyoung.desicast") {}
+  private cache = new Map<string, { value: string | undefined; expiresAt: number }>();
+  constructor(
+    private service = "com.niallyoung.desicast",
+    private ttlMs = 30_000,
+  ) {}
   async get(key: string) {
+    const cached = this.cache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
     try {
-      return (
+      const value = (
         await exec("/usr/bin/security", [
           "find-generic-password",
           "-s",
@@ -31,7 +39,10 @@ export class KeychainSecrets implements SecretStore {
           "-w",
         ])
       ).stdout.trimEnd();
+      this.cache.set(key, { value, expiresAt: Date.now() + this.ttlMs });
+      return value;
     } catch {
+      this.cache.set(key, { value: undefined, expiresAt: Date.now() + this.ttlMs });
       return undefined;
     }
   }
@@ -47,6 +58,7 @@ export class KeychainSecrets implements SecretStore {
         "-w",
         value,
       ]);
+      this.cache.set(key, { value, expiresAt: Date.now() + this.ttlMs });
     } catch {
       throw new Error("无法保存到 macOS Keychain，请检查钥匙串访问权限");
     }
@@ -60,7 +72,10 @@ export class KeychainSecrets implements SecretStore {
         "-a",
         key,
       ]);
-    } catch {}
+      this.cache.set(key, { value: undefined, expiresAt: Date.now() + this.ttlMs });
+    } catch {
+      this.cache.delete(key);
+    }
   }
 }
 

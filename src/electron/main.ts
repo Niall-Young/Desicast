@@ -441,11 +441,27 @@ async function bootstrap() {
     });
     createWindow();
     updateMenuBar();
-    if (!testMode)
-      for (const source of service.store
+    if (!testMode) {
+      const repos = service.store
         .sources()
-        .filter((source) => source.kind === "repository"))
-        service.sync(source.id).catch(() => {});
+        .filter((source) => source.kind === "repository");
+      void (async () => {
+        for (let start = 0; start < repos.length; start += 2) {
+          await Promise.all(
+            repos.slice(start, start + 2).map((source) =>
+              service
+                .sync(source.id)
+                .catch(() => {})
+                .finally(() => {
+                  if (window && !window.isDestroyed()) {
+                    window.webContents.send("desicast:sources-changed");
+                  }
+                }),
+            ),
+          );
+        }
+      })();
+    }
     app.on("activate", () => {
       showWindow();
     });

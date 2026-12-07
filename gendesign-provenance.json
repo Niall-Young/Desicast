@@ -57,11 +57,6 @@
       "normalizedSha256": "afc4942bbf5afb290cb4d8b685e122bb8e61bb212610ba8321cfa182f6d55bf4",
       "parser": "typescript"
     },
-    "components/ui/label.tsx": {
-      "sha256": "5a935225f90c058ed31621d1ac6abf970e521da994df9ec10dabff3b4eaa2a87",
-      "normalizedSha256": "f4b5ccab395d17f66450607ea8a0f9cdace2625e5349d164f6e35fb1b983c354",
-      "parser": "typescript"
-    },
     "components/ui/message.tsx": {
       "sha256": "34f3fc43debef263d8be866a7e9a34e8f1041d1a194b4c0b2985343729aecff3",
       "normalizedSha256": "4c65247277692f411fe3a55fca507eaf8818326a8b6e55361217efcffa655f60",
@@ -116,26 +111,6 @@
     "components/ui/switch.tsx": {
       "sha256": "822fec9f5091c38956e91628f6b731e9cbb6f1ae31d2025d9574453e15fb3714",
       "normalizedSha256": "036e0411270152f0439572f966e411a47b1273e9fb8d6598c450dadb542fac1f",
-      "parser": "typescript"
-    },
-    "components/ui/tabs.tsx": {
-      "sha256": "84c4c33888a4b4b7bb695c7277279d665a351542a4933462c8f333e6fdc60764",
-      "normalizedSha256": "d1e0ee635da0d7e262650ce030262f2ab3dbb9e52d51ef82284f0493eb850f52",
-      "parser": "typescript"
-    },
-    "components/ui/textarea.tsx": {
-      "sha256": "d1b06a6c6bd7b37db71dabb5cf693299006aa9b85a73bef17cca5a5c30a34c39",
-      "normalizedSha256": "81ff3e99f1d4991498bf3c1081b1d6c517abff2febc6e05313956f6857bab502",
-      "parser": "typescript"
-    },
-    "components/ui/toast.tsx": {
-      "sha256": "c1bcc68803cb46c35f34d3da7a4034952034f1bb3ab93b9dbad4452522012194",
-      "normalizedSha256": "97e7c087bbc718ddec511b2ebd68d12a72293d37ab3e1072690bd92868d7b19c",
-      "parser": "typescript"
-    },
-    "components/ui/tooltip.tsx": {
-      "sha256": "570473fb7b70ca020355d3ab5fa7f3e4dde3742fd6cd36d0bfe62f051628f447",
-      "normalizedSha256": "a7a30bff8f3589f1d3bbd4912c9d126197b04910d372256013cdec9379716f91",
       "parser": "typescript"
     },
     "components/ui/tree-select.tsx": {

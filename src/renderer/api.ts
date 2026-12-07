@@ -22,6 +22,7 @@ declare global {
         method: string,
         input?: unknown,
       ) => Promise<{ ok: boolean; value?: unknown; error?: string }>;
+      onSourcesChanged?: (listener: () => void) => () => void;
     };
   }
 }
@@ -35,16 +36,37 @@ export const initialSettings: Settings = {
   theme: "system",
   model: { baseUrl: "https://api.openai.com/v1", model: "", consent: false },
 };
+const SVG_CACHE_LIMIT = 512;
+const svgUrlCache = new Map<string, string>();
+const monochromeCache = new Map<string, boolean>();
+function memoizeSvg<T>(cache: Map<string, T>, svg: string, compute: () => T): T {
+  const cached = cache.get(svg);
+  if (cached !== undefined) return cached;
+  const value = compute();
+  if (cache.size >= SVG_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(svg, value);
+  return value;
+}
 export function svgUrl(svg: string) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return memoizeSvg(
+    svgUrlCache,
+    svg,
+    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+  );
 }
 export function isMonochrome(svg: string) {
-  return (
-    !/<(?:linearGradient|radialGradient)/.test(svg) &&
-    new Set(
-      [...svg.matchAll(/(?:fill|stroke)="([^"\s]+)"/g)]
-        .map((match) => match[1])
-        .filter((value) => value !== "none" && value !== "transparent"),
-    ).size <= 1
+  return memoizeSvg(
+    monochromeCache,
+    svg,
+    () =>
+      !/<(?:linearGradient|radialGradient)/.test(svg) &&
+      new Set(
+        [...svg.matchAll(/(?:fill|stroke)="([^"\s]+)"/g)]
+          .map((match) => match[1])
+          .filter((value) => value !== "none" && value !== "transparent"),
+      ).size <= 1,
   );
 }

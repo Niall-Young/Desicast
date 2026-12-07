@@ -358,36 +358,22 @@ export async function indexRepository(
   commit: string,
 ): Promise<{ icons: Icon[]; skipped: number }> {
   directory = await realpath(resolve(directory));
-  const icons: Icon[] = [],
+  const files: { path: string; rel: string; name: string }[] = [],
     seen = new Set<string>();
-  let skipped = 0;
   const walk = async (folder: string) => {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       if (entry.name === ".git" || entry.isSymbolicLink()) continue;
       const path = join(folder, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile() && /\.svg$/i.test(entry.name)) {
-        if (icons.length >= MAX_REPOSITORY_ICONS)
-          throw new Error("仓库图标超过首版 50,000 个上限，请缩小索引目录");
         const rel = relative(directory, path).split(sep).join("/");
         if (seen.has(rel)) continue;
         seen.add(rel);
-        try {
-          if ((await stat(path)).size > MAX_SVG_BYTES) throw new Error("SVG 过大");
-          const svg = sanitizeSvg(await readFile(path, "utf8"));
-          icons.push({
-            id: `${source.id}:${rel}`,
-            name: entry.name.replace(/\.svg$/i, ""),
-            sourceId: source.id,
-            collection: source.name,
-            svg,
-            sourceUrl: source.url!,
-            commit,
-            path: rel,
-          });
-        } catch {
-          skipped++;
-        }
+        files.push({
+          path,
+          rel,
+          name: entry.name.replace(/\.svg$/i, ""),
+        });
       }
     }
   };
@@ -397,6 +383,40 @@ export async function indexRepository(
       throw new Error("目录越界");
     // readdir intentionally fails for missing directories instead of publishing an empty snapshot.
     await walk(path);
+  }
+  const icons: Icon[] = [];
+  let skipped = 0;
+  for (let start = 0; start < files.length; start += 16) {
+    const batch = await Promise.all(
+      files.slice(start, start + 16).map(async (file): Promise<Icon | null> => {
+        try {
+          if ((await stat(file.path)).size > MAX_SVG_BYTES)
+            throw new Error("SVG 过大");
+          const svg = sanitizeSvg(await readFile(file.path, "utf8"));
+          return {
+            id: `${source.id}:${file.rel}`,
+            name: file.name,
+            sourceId: source.id,
+            collection: source.name,
+            svg,
+            sourceUrl: source.url!,
+            commit,
+            path: file.rel,
+          };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const item of batch) {
+      if (!item) {
+        skipped++;
+        continue;
+      }
+      if (icons.length >= MAX_REPOSITORY_ICONS)
+        throw new Error("仓库图标超过首版 50,000 个上限，请缩小索引目录");
+      icons.push(item);
+    }
   }
   return { icons, skipped };
 }
@@ -509,6 +529,28 @@ export async function syncRepository(
     const resetTree = () => rm(tree, { recursive: true, force: true });
     let phase = "partial-clone";
     const syncStartedAt = Date.now();
+    if (source.commit && source.syncedAt && !source.error) {
+      try {
+        phase = "ls-remote";
+        const remote = (
+          await runGit(["ls-remote", "--heads", "--", url, `refs/heads/${branch}`], {
+            timeout: 20_000,
+          })
+        ).stdout.trim();
+        const remoteCommit = remote.split(/\s+/)[0];
+        if (remoteCommit && remoteCommit === source.commit) {
+          if (!store.source(id)) throw new Error("仓库已被移除");
+          store.saveSource({
+            ...source,
+            syncedAt: new Date().toISOString(),
+            error: undefined,
+          });
+          return store.source(id)!;
+        }
+      } catch {
+        // Fall back to standard clone flow so errors are classified consistently.
+      }
+    }
     try {
       let partialCompleted = false;
       try {

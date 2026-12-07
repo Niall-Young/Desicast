@@ -23,10 +23,6 @@ export type LibraryPreferences = Record<string, LibraryPreference>;
 
 const defaultPublicSet = new Set<string>(publicSearchCollections);
 
-export function isDefaultPublicLibrary(id: string): boolean {
-  return defaultPublicSet.has(id);
-}
-
 export function libraryPreferences(store: Store): LibraryPreferences {
   return store.setting("library-preferences", {});
 }

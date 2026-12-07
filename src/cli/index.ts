@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { IconService } from "../core/service";
 import { createDefaultSecrets } from "../core/secrets";
 import { defaultDataDir } from "../core/runtime-paths";
@@ -379,7 +379,15 @@ export async function runCli(
 
   if (command === "mcp") {
     const idleTimeoutSeconds = numberFlag(flags, "idle-timeout");
-    const { runMcpServer } = await import("../mcp/create-server");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const siblingMcp = [
+      join(here, "mcp.mjs"),
+      join(here, "../mcp/server.mjs"),
+    ].find((candidate) => existsSync(candidate));
+    const mcpModulePath = siblingMcp
+      ? pathToFileURL(siblingMcp).href
+      : "../mcp/create-server";
+    const { runMcpServer } = (await import(mcpModulePath)) as typeof import("../mcp/create-server");
     await runMcpServer({
       dataDir,
       secrets: io.secrets,

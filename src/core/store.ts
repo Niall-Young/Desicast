@@ -12,8 +12,24 @@ export const defaults: Settings = {
   model: { baseUrl: "https://api.openai.com/v1", model: "", consent: false },
 };
 
+function escapeLike(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+export interface LocalQueryOptions {
+  query: string;
+  altQuery?: string;
+  sourceId?: string;
+  collection?: string;
+  allowedSources?: string[];
+  allowedPublicCollections?: string[];
+  limit?: number;
+  offset?: number;
+}
+
 export class Store {
   readonly db: DatabaseSync;
+  settingsVersion = 0;
   constructor(readonly directory: string) {
     this.directory = resolve(directory);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -21,9 +37,18 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS icons (id TEXT PRIMARY KEY, source TEXT NOT NULL, name TEXT NOT NULL, collection TEXT NOT NULL, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS icons (id TEXT PRIMARY KEY, source TEXT NOT NULL, name TEXT NOT NULL, collection TEXT NOT NULL, path TEXT NOT NULL DEFAULT '', value TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS icons_source ON icons(source);
+      CREATE INDEX IF NOT EXISTS icons_source_name ON icons(source, name);
+      CREATE INDEX IF NOT EXISTS icons_source_collection_name ON icons(source, collection, name);
       CREATE TABLE IF NOT EXISTS locks (key TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);`);
+    const columns = this.db.prepare("PRAGMA table_info(icons)").all() as {
+      name: string;
+    }[];
+    if (!columns.some((col) => col.name === "path")) {
+      this.db.exec(`ALTER TABLE icons ADD COLUMN path TEXT NOT NULL DEFAULT '';
+        UPDATE icons SET path = COALESCE(json_extract(value, '$.path'), '') WHERE path = '';`);
+    }
     this.db.prepare("INSERT OR IGNORE INTO sources VALUES (?,?)").run(
       "public",
       JSON.stringify({
@@ -44,31 +69,56 @@ export class Store {
       .get(key) as { value: string } | undefined;
     return row ? JSON.parse(row.value) : fallback;
   }
+  settingsByPrefix<T>(prefix: string): Map<string, T> {
+    const end =
+      prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+    const rows = this.db
+      .prepare("SELECT key, value FROM settings WHERE key >= ? AND key < ?")
+      .all(prefix, end) as { key: string; value: string }[];
+    const result = new Map<string, T>();
+    for (const row of rows) {
+      result.set(row.key.slice(prefix.length), JSON.parse(row.value) as T);
+    }
+    return result;
+  }
   saveSetting(key: string, value: unknown) {
     this.db
       .prepare("INSERT OR REPLACE INTO settings VALUES (?,?)")
       .run(key, JSON.stringify(value));
+    this.settingsVersion++;
   }
   settings(): Settings {
     return { ...defaults, ...this.setting<Settings>("preferences", defaults) };
   }
   sources(): Source[] {
+    const counts = new Map<string, number>();
+    for (const row of this.db
+      .prepare("SELECT source, count(*) AS n FROM icons GROUP BY source")
+      .all() as { source: string; n: number }[]) {
+      counts.set(row.source, row.n);
+    }
     return (
       this.db.prepare("SELECT value FROM sources ORDER BY rowid").all() as {
         value: string;
       }[]
     ).map((row) => {
       const source: Source = JSON.parse(row.value);
-      source.iconCount = (
-        this.db
-          .prepare("SELECT count(*) AS n FROM icons WHERE source=?")
-          .get(source.id) as { n: number }
-      ).n;
+      source.iconCount = counts.get(source.id) ?? 0;
       return source;
     });
   }
-  source(id: string) {
-    return this.sources().find((source) => source.id === id);
+  source(id: string): Source | undefined {
+    const row = this.db
+      .prepare("SELECT value FROM sources WHERE id=?")
+      .get(id) as { value: string } | undefined;
+    if (!row) return undefined;
+    const source: Source = JSON.parse(row.value);
+    source.iconCount = (
+      this.db
+        .prepare("SELECT count(*) AS n FROM icons WHERE source=?")
+        .get(id) as { n: number }
+    ).n;
+    return source;
   }
   saveSource(source: Source) {
     const previous = this.source(source.id);
@@ -97,9 +147,10 @@ export class Store {
     return row ? JSON.parse(row.value) : undefined;
   }
   cache(icons: Icon[]) {
+    if (!icons.length) return;
     this.transaction(() => {
       const stmt = this.db.prepare(
-        "INSERT OR REPLACE INTO icons VALUES (?,?,?,?,?)",
+        "INSERT OR REPLACE INTO icons (id, source, name, collection, path, value) VALUES (?,?,?,?,?,?)",
       );
       for (const icon of icons)
         stmt.run(
@@ -107,6 +158,7 @@ export class Store {
           icon.sourceId,
           icon.name,
           icon.collection,
+          icon.path ?? "",
           JSON.stringify(icon),
         );
     });
@@ -114,18 +166,31 @@ export class Store {
   replace(source: Source, icons: Icon[]) {
     this.transaction(() => {
       const previous = this.source(source.id);
-      if (previous?.syncedAt) {
-        const oldIcons = new Map(
-          this.local("", source.id).map((icon) => [icon.id, icon.svg]),
-        );
-        let added = 0,
-          updated = 0;
-        for (const icon of icons) {
-          if (!oldIcons.has(icon.id)) added++;
-          else if (oldIcons.get(icon.id) !== icon.svg) updated++;
+      const oldRows = this.db
+        .prepare(
+          "SELECT id, json_extract(value, '$.svg') AS svg FROM icons WHERE source=?",
+        )
+        .all(source.id) as { id: string; svg: string }[];
+      const oldIcons = new Map(oldRows.map((row) => [row.id, row.svg]));
+      let added = 0,
+        updated = 0;
+      const toUpsert: Icon[] = [];
+      for (const icon of icons) {
+        const oldSvg = oldIcons.get(icon.id);
+        if (oldSvg === undefined) {
+          added++;
+          toUpsert.push(icon);
+        } else {
+          if (oldSvg !== icon.svg) {
+            updated++;
+          }
+          // Always upsert when metadata (commit, path, collection, etc.) may have changed
+          toUpsert.push(icon);
           oldIcons.delete(icon.id);
         }
-        const removed = oldIcons.size;
+      }
+      const removed = oldIcons.size;
+      if (previous?.syncedAt) {
         source = { ...source, changes: previous.changes };
         if (added || updated || removed)
           source.changes = {
@@ -136,8 +201,11 @@ export class Store {
             removed: removed + (previous.changes?.removed ?? 0),
           };
       }
-      this.db.prepare("DELETE FROM icons WHERE source=?").run(source.id);
-      this.cache(icons);
+      if (oldIcons.size > 0) {
+        const del = this.db.prepare("DELETE FROM icons WHERE id=?");
+        for (const id of oldIcons.keys()) del.run(id);
+      }
+      this.cache(toUpsert);
       this.saveSource(source);
     });
   }
@@ -173,37 +241,123 @@ export class Store {
       this.depth--;
     }
   }
-  local(query: string, sourceId?: string, collection?: string): Icon[] {
+  queryLocal(options: LocalQueryOptions): { icons: Icon[]; total: number } {
+    const clauses: string[] = [];
+    const params: (string | number)[] = [];
+
+    if (options.sourceId) {
+      clauses.push("source = ?");
+      params.push(options.sourceId);
+    }
+    if (options.collection) {
+      clauses.push("collection = ?");
+      params.push(options.collection);
+    }
+    if (options.allowedSources !== undefined || options.allowedPublicCollections !== undefined) {
+      const scopeClauses: string[] = [];
+      const teamSources = (options.allowedSources ?? []).filter((id) => id !== "public");
+      if (teamSources.length > 0) {
+        scopeClauses.push(`source IN (${teamSources.map(() => "?").join(",")})`);
+        params.push(...teamSources);
+      }
+      const pubCols = options.allowedPublicCollections ?? [];
+      if (pubCols.length > 0) {
+        scopeClauses.push(
+          `(source = 'public' AND collection IN (${pubCols.map(() => "?").join(",")}))`,
+        );
+        params.push(...pubCols);
+      }
+      if (scopeClauses.length === 0) return { icons: [], total: 0 };
+      clauses.push(`(${scopeClauses.join(" OR ")})`);
+    }
+
+    const q1 = options.query.trim();
+    const q2 =
+      options.altQuery && options.altQuery.trim() !== q1
+        ? options.altQuery.trim()
+        : undefined;
+
+    const buildTermsClause = (q: string): { sql: string; args: string[] } => {
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!terms.length) return { sql: "1=1", args: [] };
+      const parts = terms.map(
+        () => "lower(name || ' ' || path || ' ' || collection) LIKE ? ESCAPE '\\'",
+      );
+      return {
+        sql: `(${parts.join(" AND ")})`,
+        args: terms.map((term) => `%${escapeLike(term)}%`),
+      };
+    };
+
+    const m1 = q1 ? buildTermsClause(q1) : undefined;
+    const m2 = q2 ? buildTermsClause(q2) : undefined;
+    if (m1 && m2) {
+      clauses.push(`(${m1.sql} OR ${m2.sql})`);
+      params.push(...m1.args, ...m2.args);
+    } else if (m1) {
+      clauses.push(m1.sql);
+      params.push(...m1.args);
+    } else if (m2) {
+      clauses.push(m2.sql);
+      params.push(...m2.args);
+    }
+
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const orderParts: string[] = [];
+    const orderParams: (string | number)[] = [];
+
+    if (m1 && m2) {
+      orderParts.push(`CASE WHEN ${m1.sql} THEN 0 ELSE 1 END`);
+      orderParams.push(...m1.args);
+    }
+    if (q1 || q2) {
+      const primary = (q1 || q2)!.toLowerCase();
+      if (q1 && q2) {
+        const alt = q2.toLowerCase();
+        orderParts.push(
+          `CASE WHEN lower(name) = ? OR lower(name) = ? THEN 0 WHEN lower(name) LIKE ? ESCAPE '\\' OR lower(name) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END`,
+        );
+        orderParams.push(primary, alt, `${escapeLike(primary)}%`, `${escapeLike(alt)}%`);
+      } else {
+        orderParts.push(
+          `CASE WHEN lower(name) = ? THEN 0 WHEN lower(name) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END`,
+        );
+        orderParams.push(primary, `${escapeLike(primary)}%`);
+      }
+    }
+    orderParts.push("CASE WHEN source='public' THEN 1 ELSE 0 END", "name");
+    const orderBy = `ORDER BY ${orderParts.join(", ")}`;
+
+    if (options.limit !== undefined) {
+      const total = (
+        this.db
+          .prepare(`SELECT count(*) AS n FROM icons ${where}`)
+          .get(...params) as { n: number }
+      ).n;
+      if (total === 0 || (options.offset ?? 0) >= total) {
+        return { icons: [], total };
+      }
+      const rows = this.db
+        .prepare(`SELECT value FROM icons ${where} ${orderBy} LIMIT ? OFFSET ?`)
+        .all(...params, ...orderParams, options.limit, options.offset ?? 0) as {
+        value: string;
+      }[];
+      return {
+        icons: rows.map((row) => JSON.parse(row.value) as Icon),
+        total,
+      };
+    }
+
     const rows = this.db
-      .prepare(
-        `SELECT value FROM icons WHERE (? IS NULL OR source=?) AND (? IS NULL OR collection=?) ORDER BY CASE WHEN source='public' THEN 1 ELSE 0 END, name`,
-      )
-      .all(
-        sourceId ?? null,
-        sourceId ?? null,
-        collection ?? null,
-        collection ?? null,
-      ) as { value: string }[];
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return rows
-      .map((row) => JSON.parse(row.value) as Icon)
-      .filter((icon) =>
-        terms.every((term) =>
-          `${icon.name} ${icon.path ?? ""} ${icon.collection}`
-            .toLowerCase()
-            .includes(term),
-        ),
-      )
-      .sort((a, b) => {
-        if (!query) return 0;
-        const rank = (icon: Icon) =>
-          icon.name.toLowerCase() === query.toLowerCase()
-            ? 0
-            : icon.name.toLowerCase().startsWith(query.toLowerCase())
-              ? 1
-              : 2;
-        return rank(a) - rank(b);
-      });
+      .prepare(`SELECT value FROM icons ${where} ${orderBy}`)
+      .all(...params, ...orderParams) as { value: string }[];
+    return {
+      icons: rows.map((row) => JSON.parse(row.value) as Icon),
+      total: rows.length,
+    };
+  }
+  local(query: string, sourceId?: string, collection?: string): Icon[] {
+    return this.queryLocal({ query, sourceId, collection }).icons;
   }
   acquire(key: string, owner: string): boolean {
     let acquired = false;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,13 +11,21 @@ import {
 } from "@/components/ui/dialog";
 import warning from "./design-assets/remove-library-warning.svg?url";
 
-export function RemoveLibraryDialog({
-  name,
+export function ConfirmRemoveDialog({
+  title,
+  description,
+  confirmLabel,
+  fallbackError,
+  srOnlyText,
   onClose,
   onRemove,
   onError,
 }: {
-  name: string;
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  fallbackError: string;
+  srOnlyText?: string;
   onClose: () => void;
   onRemove: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -35,13 +43,11 @@ export function RemoveLibraryDialog({
         <DialogHeader
           icon={<img src={warning} width="20" height="20" alt="" />}
         >
-          <DialogTitle>移除图标库</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <DialogDescription>
-            图标库移除后将不会再显示在此处，你需要重新添加，你确定要这样做吗？
-          </DialogDescription>
-          <span className="sr-only">{name}</span>
+          <DialogDescription>{description}</DialogDescription>
+          {srOnlyText && <span className="sr-only">{srOnlyText}</span>}
           {error && (
             <p role="alert" className="repository-error">
               {error}
@@ -63,17 +69,44 @@ export function RemoveLibraryDialog({
                 await onRemove();
                 onClose();
               } catch (error) {
-                setError(error instanceof Error ? error.message : "移除失败");
+                setError(
+                  error instanceof Error ? error.message : fallbackError,
+                );
                 onError(error);
               } finally {
                 setBusy(false);
               }
             }}
           >
-            移除
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function RemoveLibraryDialog({
+  name,
+  onClose,
+  onRemove,
+  onError,
+}: {
+  name: string;
+  onClose: () => void;
+  onRemove: () => Promise<void>;
+  onError: (error: unknown) => void;
+}) {
+  return (
+    <ConfirmRemoveDialog
+      title="移除图标库"
+      description="图标库移除后将不会再显示在此处，你需要重新添加，你确定要这样做吗？"
+      confirmLabel="移除"
+      fallbackError="移除失败"
+      srOnlyText={name}
+      onClose={onClose}
+      onRemove={onRemove}
+      onError={onError}
+    />
   );
 }

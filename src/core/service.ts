@@ -241,15 +241,22 @@ export class IconService {
       if (input.token) await this.secrets.set(`repository:${id}`, input.token);
       else await this.secrets.delete(`repository:${id}`);
     }
+    const nextUrl = repositoryUrl(input.url);
+    const nextDirectories = repositoryDirectories(input.directories);
+    const contentSourceChanged =
+      nextUrl !== existing.url ||
+      input.branch !== existing.branch ||
+      JSON.stringify(nextDirectories) !== JSON.stringify(existing.directories);
     const source = {
       ...existing,
       name: input.name.trim(),
-      url: repositoryUrl(input.url),
+      url: nextUrl,
       branch: input.branch,
-      directories: repositoryDirectories(input.directories),
+      directories: nextDirectories,
       access,
       username: access === "public" ? undefined : input.username,
       allowVision: input.allowVision,
+      ...(contentSourceChanged ? { commit: undefined } : {}),
     };
     this.store.saveSource(source);
     return source;
@@ -287,49 +294,56 @@ export class IconService {
     const query = input.query.trim(),
       limit = Math.max(1, Math.min(input.limit ?? 48, 96)),
       offset = Math.max(0, input.offset ?? 0);
-    if (input.sourceId && !this.store.source(input.sourceId))
+    const allSources = this.store.sources();
+    const sourcesById = new Map(allSources.map((source) => [source.id, source]));
+    if (input.sourceId && !sourcesById.has(input.sourceId))
       throw new Error("图标来源不存在");
     const preferences = libraryPreferences(this.store);
     const publicCollections = activePublicCollections(this.store);
-    const isEligible = (icon: Icon) => {
-      const source = this.store.source(icon.sourceId);
-      if (!source || (visionOnly && !source.allowVision)) return false;
-      return icon.sourceId === "public"
-        ? publicCollections.some((id) => id === icon.collection)
-        : source.kind === "repository" && !preferences[source.id]?.hidden;
-    };
-    const translated = translateQuery(query),
-      local = this.store.local(query, input.sourceId, input.collection);
-    const expanded =
-      translated === query
-        ? local
-        : [
-            ...new Map(
-              [
-                ...local,
-                ...this.store.local(
-                  translated,
-                  input.sourceId,
-                  input.collection,
-                ),
-              ].map((icon) => [icon.id, icon]),
-            ).values(),
-          ];
-    const eligible = expanded.filter(isEligible);
-    const team = eligible.filter((icon) => icon.sourceId !== "public");
-    if (
-      (input.sourceId && input.sourceId !== "public") ||
-      !publicCollections.length ||
-      (input.collection &&
-        !publicCollections.some((id) => id === input.collection)) ||
-      (visionOnly && !this.store.source("public")?.allowVision)
-    )
-      return { icons: team.slice(offset, offset + limit), total: team.length };
-    if (visionOnly && team.length >= offset + limit)
-      return { icons: team.slice(offset, offset + limit), total: team.length };
+    const publicCollectionSet = new Set(publicCollections);
+    const eligibleTeamSources = allSources
+      .filter(
+        (source) =>
+          source.kind === "repository" &&
+          !preferences[source.id]?.hidden &&
+          (!visionOnly || source.allowVision),
+      )
+      .map((source) => source.id);
+    const publicSource = sourcesById.get("public");
+    const allowPublic =
+      (!input.sourceId || input.sourceId === "public") &&
+      publicCollections.length > 0 &&
+      (!input.collection || publicCollectionSet.has(input.collection)) &&
+      (!visionOnly || Boolean(publicSource?.allowVision));
+    const translated = translateQuery(query);
+    const altQuery = translated !== query ? translated : undefined;
+
+    const teamResult =
+      input.sourceId === "public"
+        ? { icons: [] as Icon[], total: 0 }
+        : this.store.queryLocal({
+            query,
+            altQuery,
+            sourceId: input.sourceId,
+            collection: input.collection,
+            allowedSources: eligibleTeamSources,
+            limit,
+            offset,
+          });
+    if (!allowPublic) {
+      return { icons: teamResult.icons, total: teamResult.total };
+    }
+    if (visionOnly && teamResult.total >= offset + limit) {
+      return { icons: teamResult.icons, total: teamResult.total };
+    }
+    const isEligiblePublic = (icon: Icon) =>
+      icon.sourceId === "public" &&
+      Boolean(publicSource) &&
+      (!visionOnly || publicSource!.allowVision) &&
+      publicCollectionSet.has(icon.collection);
     try {
-      const publicOffset = Math.max(0, offset - team.length),
-        teamPage = team.slice(offset, offset + limit);
+      const publicOffset = Math.max(0, offset - teamResult.total),
+        teamPage = teamResult.icons;
       const result = await this.publicLibrary.search(
         query,
         input.collection,
@@ -338,8 +352,8 @@ export class IconService {
         publicCollections,
       );
       return {
-        icons: [...teamPage, ...result.icons.filter(isEligible)],
-        total: team.length + result.total,
+        icons: [...teamPage, ...result.icons.filter(isEligiblePublic)],
+        total: teamResult.total + result.total,
         ...(result.warning ? { warning: result.warning } : {}),
       };
     } catch (error) {
@@ -347,10 +361,20 @@ export class IconService {
         `[DesiCast] 公共图库检索失败 (${query || input.collection || "all"}):`,
         error instanceof Error ? error.message : String(error),
       );
+      const offline = this.store.queryLocal({
+        query,
+        altQuery,
+        sourceId: input.sourceId,
+        collection: input.collection,
+        allowedSources: eligibleTeamSources,
+        allowedPublicCollections: publicCollections,
+        limit,
+        offset,
+      });
       return {
-        icons: eligible.slice(offset, offset + limit),
-        total: eligible.length,
-        warning: eligible.length
+        icons: offline.icons,
+        total: offline.total,
+        warning: offline.total
           ? "公共图库检索失败，当前显示匹配的本地缓存"
           : "公共图库检索失败，暂时无法获取结果",
       };
@@ -389,6 +413,9 @@ export class IconService {
         ...keywords,
       ]),
     ];
+    const sourcesById = new Map(
+      this.store.sources().map((item) => [item.id, item]),
+    );
     const groups: Icon[][] = [];
     let failedQueries = 0;
     for (let start = 0; start < queries.length; start += 2) {
@@ -405,7 +432,7 @@ export class IconService {
           );
           if (result.warning) failedQueries++;
           return result.icons.filter(
-            (icon) => this.store.source(icon.sourceId)?.allowVision,
+            (icon) => sourcesById.get(icon.sourceId)?.allowVision,
           );
         }),
       );

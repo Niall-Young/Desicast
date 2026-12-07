@@ -99,7 +99,9 @@ const attributes = new Set([
   "orient",
 ]);
 
-export function parseSvg(svg: string) {
+const xmlSerializer = new XMLSerializer();
+
+function parseSvg(svg: string) {
   if (Buffer.byteLength(svg) > 1_000_000 || /<!DOCTYPE|<!ENTITY/i.test(svg))
     throw new Error("SVG 过大或包含禁止的 XML 声明");
   let invalid = false;
@@ -120,7 +122,7 @@ export function parseSvg(svg: string) {
     throw new Error("无效的 SVG 文件");
   return doc;
 }
-export function sanitizeSvg(svg: string): string {
+function sanitizeSvgDoc(svg: string) {
   const doc = parseSvg(svg);
   const elements = [
     doc.documentElement,
@@ -244,10 +246,13 @@ export function sanitizeSvg(svg: string): string {
     viewBox[3] <= 0
   )
     throw new Error("SVG viewBox 无效");
-  return new XMLSerializer().serializeToString(root);
+  return doc;
 }
-export function normalizedSvg(svg: string, size = 24, color?: string) {
-  const doc = parseSvg(sanitizeSvg(svg));
+export function sanitizeSvg(svg: string): string {
+  return xmlSerializer.serializeToString(sanitizeSvgDoc(svg).documentElement);
+}
+function normalizeSvgDoc(svg: string, size = 24, color?: string) {
+  const doc = sanitizeSvgDoc(svg);
   const root = doc.documentElement;
   root.setAttribute("width", String(size));
   root.setAttribute("height", String(size));
@@ -276,7 +281,22 @@ export function normalizedSvg(svg: string, size = 24, color?: string) {
         }
     }
   }
-  return new XMLSerializer().serializeToString(root);
+  return doc;
+}
+export function normalizedSvg(svg: string, size = 24, color?: string) {
+  return xmlSerializer.serializeToString(
+    normalizeSvgDoc(svg, size, color).documentElement,
+  );
+}
+export function isMonochromeSvg(svg: string): boolean {
+  return (
+    !/<(?:linearGradient|radialGradient)/.test(svg) &&
+    new Set(
+      [...svg.matchAll(/(?:fill|stroke)="([^"\s]+)"/g)]
+        .map((match) => match[1])
+        .filter((value) => value !== "none" && value !== "transparent"),
+    ).size <= 1
+  );
 }
 const jsxNames: Record<string, string> = {
   class: "className",
@@ -310,13 +330,13 @@ function componentName(name: string) {
     .join("");
   return `Icon${result || "Resource"}`;
 }
-function namespaceSvg(svg: string, prefix: string) {
-  const doc = parseSvg(svg),
-    root = doc.documentElement,
+function namespaceSvgDoc(doc: ReturnType<typeof parseSvg>, prefix: string) {
+  const root = doc.documentElement,
     nodes = [root, ...Array.from(root.getElementsByTagName("*"))];
   const ids = nodes
     .map((node) => node.getAttribute("id"))
     .filter((id): id is string => Boolean(id));
+  if (!ids.length) return;
   for (const node of nodes)
     for (const attribute of Array.from(node.attributes)) {
       let value = attribute.value;
@@ -328,18 +348,19 @@ function namespaceSvg(svg: string, prefix: string) {
         }
       node.setAttribute(attribute.name, value);
     }
-  return new XMLSerializer().serializeToString(root);
 }
 
 export function exportIcon(icon: Icon, input: ExportInput): ExportResult {
   const size = input.size ?? 24;
-  let svg = normalizedSvg(icon.svg, size, input.color);
+  const doc = normalizeSvgDoc(icon.svg, size, input.color);
+  const root = doc.documentElement;
   const name = componentName(icon.name);
   const stem = icon.name.replace(/[^a-zA-Z0-9_-]/g, "-") || "icon";
   const digest = createHash("sha256").update(icon.id).digest("hex").slice(0, 8);
   const assetName = `${stem}-${digest}`;
   if (input.target === "svg" || input.target === "html")
-    svg = namespaceSvg(svg, `icon-${digest}`);
+    namespaceSvgDoc(doc, `icon-${digest}`);
+  const svg = xmlSerializer.serializeToString(root);
   const attribution = `Source: ${icon.sourceUrl}${icon.commit ? ` @ ${icon.commit}` : ""}${icon.license ? ` | License: ${icon.license}${icon.licenseUrl ? ` (${icon.licenseUrl})` : ""}` : ""}`;
   let code = svg,
     files = [{ path: `${assetName}.svg`, content: svg }],
@@ -350,14 +371,11 @@ export function exportIcon(icon: Icon, input: ExportInput): ExportResult {
     instructions = "将标记嵌入 HTML；currentColor 图标继承父元素文字颜色";
   }
   if (input.target === "react" || input.target === "vue") {
-    const doc = parseSvg(svg),
-      root = doc.documentElement;
     const ids = Array.from(root.getElementsByTagName("*"))
       .map((node) => node.getAttribute("id"))
       .filter(Boolean);
     if (root.hasAttribute("id")) ids.push(root.getAttribute("id"));
-    let markup = new XMLSerializer()
-      .serializeToString(root)
+    let markup = svg
       .replaceAll("{", "&#123;")
       .replaceAll("}", "&#125;");
     if (input.target === "react") {
@@ -401,13 +419,7 @@ export function exportIcon(icon: Icon, input: ExportInput): ExportResult {
     }
   }
   if (input.target === "swiftui") {
-    const monochrome =
-      !/<(?:linearGradient|radialGradient)/.test(svg) &&
-      new Set(
-        [...svg.matchAll(/(?:fill|stroke)="([^"\s]+)"/g)]
-          .map((match) => match[1])
-          .filter((value) => value !== "none" && value !== "transparent"),
-      ).size <= 1;
+    const monochrome = isMonochromeSvg(svg);
     const template =
       monochrome && (!input.color || input.color === "currentColor");
     const nativeSvg = svg.replaceAll(
