@@ -114,15 +114,15 @@ function Glyph({ children }: { children: ReactNode }) {
 }
 function ChangeBadge({ changes }: { changes?: LibraryChanges }) {
   if (!changes) return null;
+  const description = changeDescription(changes);
   return (
-    <span
+    <StatusIndicator
       className="library-change-dot"
+      color="positive"
       role="img"
-      aria-label={`未读变更：${changeDescription(changes)}`}
-      title={changeDescription(changes)}
-    >
-      Update
-    </span>
+      aria-label={`未读变更：${description}`}
+      title={description}
+    />
   );
 }
 function Field({
@@ -1199,13 +1199,15 @@ export function App() {
                         if (library) setCollection(id);
                       }}
                     >
-                      {library ? (
-                        <LibraryMark library={library} />
-                      ) : (
-                        <DesignIcon name="book-row" />
-                      )}
+                      <span className="nav-logo">
+                        {library ? (
+                          <LibraryMark library={library} />
+                        ) : (
+                          <DesignIcon name="book-row" />
+                        )}
+                        <ChangeBadge changes={changes} />
+                      </span>
                       <span>{name}</span>
-                      <ChangeBadge changes={changes} />
                       <span className="nav-count">
                         {library
                           ? metadata

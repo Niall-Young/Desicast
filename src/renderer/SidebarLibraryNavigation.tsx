@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { PinFilled } from "@mingcute/react/core-filled";
 import { RightRegular } from "@mingcute/react/core-regular";
@@ -83,6 +90,36 @@ export function SidebarLibraryNavigation<Entry>({
   const [searchCollapsed, setSearchCollapsed] = useState<
     Partial<Record<SidebarLibraryGroupId, boolean>>
   >({});
+  const groupsRef = useRef<HTMLDivElement>(null);
+
+  // Width adaptation: as soon as one row cannot show its name in full beside the
+  // count, the whole sidebar drops the counts so every name keeps the room.
+  useLayoutEffect(() => {
+    const root = groupsRef.current;
+    if (!root) return;
+    let disposed = false;
+    const measure = () => {
+      if (disposed) return;
+      root.dataset.countsHidden = "false";
+      const crowded = Array.from(
+        root.querySelectorAll<HTMLElement>(".nav-item"),
+      ).some((row) => {
+        const name = row.querySelector<HTMLElement>(
+          ":scope > span:nth-child(2)",
+        );
+        return name ? name.scrollWidth > name.clientWidth + 1 : false;
+      });
+      root.dataset.countsHidden = crowded ? "true" : "false";
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+    };
+  });
 
   useEffect(() => {
     if (!forceExpanded) {
@@ -111,7 +148,7 @@ export function SidebarLibraryNavigation<Entry>({
   }
 
   return (
-    <div className="sidebar-library-groups">
+    <div className="sidebar-library-groups" ref={groupsRef}>
       {pinned.length > 0 && (
         <section aria-label={pinnedLabel}>
           <div className="library-heading">

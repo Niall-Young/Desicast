@@ -1095,14 +1095,20 @@ pre {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
-.library-change-dot {
-  border-radius: var(--nico-border-radius-xs);
-  padding: 0 6px;
-  font-size: var(--nico-font-size-xs);
-  line-height: var(--nico-line-height-xs);
+.nav-logo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  color: var(--nico-color-text-accent-orange);
-  background: var(--nico-color-background-accent-orange);
+}
+/* Unread change badge: a positive status dot on the logo corner; the row title keeps the description. */
+.library-change-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  border-radius: var(--nico-border-radius-full);
+  box-shadow: 0 0 0 1.5px var(--nico-color-background-container);
 }
 .library-update-viewport {
   position: fixed;

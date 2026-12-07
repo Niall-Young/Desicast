@@ -77,7 +77,7 @@ test("Figma library options start unchecked, filter multiple groups and retain s
     await expect(rows).toHaveCount(2);
     await popup.getByRole("checkbox", { name: "有更新", exact: true }).click();
     await expect(rows).toHaveCount(1);
-    await expect(rows).toHaveText(["Alpha GitlabUpdate0"]);
+    await expect(rows).toHaveText(["Alpha Gitlab0"]);
     await popup.getByRole("checkbox", { name: "正常", exact: true }).click();
     await expect(rows).toHaveCount(2);
     await popup.getByRole("radio", { name: "首字母正序" }).click();

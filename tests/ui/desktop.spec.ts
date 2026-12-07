@@ -429,9 +429,11 @@ test("Default libraries show bundled design SVG assets, totals, theme variants a
     .locator('[data-testid^="library-"]')
     .evaluateAll((rows) =>
       rows.every((row) => {
+        const count = row.querySelector(".nav-count");
+        // Narrow widths drop the counts for the whole sidebar.
+        if (!count || count.getClientRects().length === 0) return true;
         const label = row.children[1].getBoundingClientRect();
-        const count = row.querySelector(".nav-count")!.getBoundingClientRect();
-        return label.right <= count.left;
+        return label.right <= count.getBoundingClientRect().left;
       }),
     );
   expect(layouts).toBe(true);

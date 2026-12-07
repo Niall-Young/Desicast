@@ -8,6 +8,11 @@
   overflow-y: visible;
 }
 
+/* Width adaptation: set by SidebarLibraryNavigation when one row cannot fit its name beside the count. */
+.sidebar-library-groups[data-counts-hidden="true"] .nav-count {
+  display: none;
+}
+
 .pinned-library-row {
   position: relative;
 }
@@ -26,9 +31,7 @@
 }
 
 .pinned-library-row:hover .nav-count,
-.pinned-library-row:focus-within .nav-count,
-.pinned-library-row:hover .library-change-dot,
-.pinned-library-row:focus-within .library-change-dot {
+.pinned-library-row:focus-within .nav-count {
   visibility: hidden;
 }
 
