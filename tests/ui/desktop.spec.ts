@@ -213,12 +213,14 @@ test("Desktop uses Gendesign, searches team icons, copies each target, and conne
     animations: "disabled",
     path: ".work/screenshots/mcp-light.png",
   });
-  await page.getByRole("button", { name: "完成", exact: true }).click();
+  await page
+    .getByRole("button", { name: "关闭 CLI 与 Skill 配置", exact: true })
+    .click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("searchbox", { name: "搜索图标" })).toHaveValue(
     "搜索",
   );
-  for (const close of ["完成", "关闭 CLI 与 Skill 配置", "Escape"]) {
+  for (const close of ["关闭 CLI 与 Skill 配置", "Escape"]) {
     await page.getByRole("button", { name: "CLI 与 Skill 配置", exact: true }).click();
     await expect(dialog).toBeVisible();
     if (close === "Escape") await page.keyboard.press("Escape");

@@ -166,7 +166,7 @@ export function MCPSettings({
           }
         >
           <Button
-            kind="plain"
+            kind="tonal"
             title="按需执行 desicast status 检测命令与图库状态"
             loading={busy === "check"}
             disabled={busy !== null}
@@ -181,9 +181,6 @@ export function MCPSettings({
             onClick={installCli}
           >
             {info?.cliInstalled ? "更新 CLI 软链" : "安装 CLI 到 PATH"}
-          </Button>
-          <Button kind="tonal" onClick={onClose}>
-            完成
           </Button>
         </ModalFooter>
       </ModalContent>
