@@ -81,11 +81,44 @@ export function sketchExportTransform(
   };
 }
 
-/** Removes the most recent stroke and returns a new array. */
-export function dropLastStroke(
-  strokes: readonly SketchStroke[],
-): SketchStroke[] {
-  return strokes.slice(0, -1);
+export interface SketchHistory {
+  strokes: SketchStroke[];
+  /** Strokes removed by undo, kept so redo can restore them in order. */
+  redo: SketchStroke[];
+}
+
+export function emptySketchHistory(): SketchHistory {
+  return { strokes: [], redo: [] };
+}
+
+/** Appends a stroke and discards anything undone before it. */
+export function addStroke(
+  history: SketchHistory,
+  stroke: SketchStroke,
+): SketchHistory {
+  return { strokes: [...history.strokes, stroke], redo: [] };
+}
+
+export function undoStroke(history: SketchHistory): SketchHistory {
+  if (!history.strokes.length) return history;
+  const last = history.strokes[history.strokes.length - 1];
+  return {
+    strokes: history.strokes.slice(0, -1),
+    redo: [...history.redo, last],
+  };
+}
+
+export function redoStroke(history: SketchHistory): SketchHistory {
+  if (!history.redo.length) return history;
+  const next = history.redo[history.redo.length - 1];
+  return {
+    strokes: [...history.strokes, next],
+    redo: history.redo.slice(0, -1),
+  };
+}
+
+export function clearSketch(): SketchHistory {
+  return emptySketchHistory();
 }
 
 /** Keeps the exported stroke visible for tiny drawings and bounded for large ones. */

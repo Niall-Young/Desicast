@@ -6,18 +6,24 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  BackRegular,
   EraserRegular,
-  RefreshAnticlockwise1Regular,
+  ForwardRegular,
   SearchRegular,
 } from "@mingcute/react/core-regular";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   SKETCH_EXPORT_SIZE,
-  dropLastStroke,
+  addStroke,
+  clearSketch,
+  emptySketchHistory,
+  redoStroke,
   sketchExportLineWidth,
   sketchExportTransform,
   traceStroke,
+  undoStroke,
+  type SketchHistory,
   type SketchPoint,
   type SketchStroke,
 } from "./sketch";
@@ -37,6 +43,13 @@ function localPoint(
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
+function isEditable(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA";
+}
+
 /**
  * Freehand drawing surface for visual search. The drawing is exported as a
  * centered PNG on white so it travels the same vision-model path as an
@@ -49,11 +62,19 @@ export function SketchCanvas({
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const strokes = useRef<SketchStroke[]>([]);
+  const history = useRef<SketchHistory>(emptySketchHistory());
   const drawing = useRef<SketchStroke | null>(null);
-  // Mirrors the stroke count so the actions follow the drawing without a redraw.
+  // Mirrors the history so the actions follow the drawing without a redraw.
   const [strokeCount, setStrokeCount] = useState(0);
+  const [canRedo, setCanRedo] = useState(false);
   const hasInk = strokeCount > 0;
+
+  const sync = useCallback((next: SketchHistory) => {
+    history.current = next;
+    drawing.current = null;
+    setStrokeCount(next.strokes.length);
+    setCanRedo(next.redo.length > 0);
+  }, []);
 
   const redraw = useCallback(() => {
     const element = canvas.current,
@@ -78,10 +99,27 @@ export function SketchCanvas({
     ctx.lineWidth = strokeWidth(width);
     // Read the themed color from CSS so the ink follows light and dark modes.
     ctx.strokeStyle = getComputedStyle(box).color || "#111111";
-    for (const stroke of strokes.current) traceStroke(ctx, stroke);
+    for (const stroke of history.current.strokes) traceStroke(ctx, stroke);
     const active = drawing.current;
     if (active) traceStroke(ctx, active);
   }, []);
+
+  const undo = useCallback(() => {
+    if (!history.current.strokes.length) return;
+    sync(undoStroke(history.current));
+    redraw();
+  }, [redraw, sync]);
+
+  const redo = useCallback(() => {
+    if (!history.current.redo.length) return;
+    sync(redoStroke(history.current));
+    redraw();
+  }, [redraw, sync]);
+
+  const clear = useCallback(() => {
+    sync(clearSketch());
+    redraw();
+  }, [redraw, sync]);
 
   useEffect(() => {
     const box = surface.current;
@@ -92,14 +130,29 @@ export function SketchCanvas({
     return () => observer.disconnect();
   }, [redraw]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      if (isEditable(event.target)) return;
+      event.preventDefault();
+      if (key === "y" || event.shiftKey) redo();
+      else undo();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [redo, undo]);
+
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const element = event.currentTarget;
     element.setPointerCapture(event.pointerId);
     const stroke = [localPoint(element, event)];
     drawing.current = stroke;
-    strokes.current = [...strokes.current, stroke];
-    setStrokeCount(strokes.current.length);
+    history.current = addStroke(history.current, stroke);
+    setStrokeCount(history.current.strokes.length);
+    setCanRedo(false);
     redraw();
   }
 
@@ -123,22 +176,8 @@ export function SketchCanvas({
     redraw();
   }
 
-  function undo() {
-    drawing.current = null;
-    strokes.current = dropLastStroke(strokes.current);
-    setStrokeCount(strokes.current.length);
-    redraw();
-  }
-
-  function clear() {
-    strokes.current = [];
-    drawing.current = null;
-    setStrokeCount(0);
-    redraw();
-  }
-
   function search() {
-    const transform = sketchExportTransform(strokes.current);
+    const transform = sketchExportTransform(history.current.strokes);
     if (!transform) return;
     const output = document.createElement("canvas");
     output.width = SKETCH_EXPORT_SIZE;
@@ -156,7 +195,7 @@ export function SketchCanvas({
       strokeWidth(surface.current?.clientWidth ?? 0),
       transform.scale,
     );
-    for (const stroke of strokes.current) traceStroke(ctx, stroke);
+    for (const stroke of history.current.strokes) traceStroke(ctx, stroke);
     onSearch(output.toDataURL("image/png"));
   }
 
@@ -184,11 +223,21 @@ export function SketchCanvas({
           kind="plain"
           size="md"
           aria-label="撤回上一笔"
-          title="撤回上一笔"
+          title="撤回上一笔（⌘Z）"
           disabled={!hasInk}
           onClick={undo}
         >
-          <RefreshAnticlockwise1Regular size={16} aria-hidden="true" />
+          <BackRegular size={16} aria-hidden="true" />
+        </IconButton>
+        <IconButton
+          kind="plain"
+          size="md"
+          aria-label="重做上一笔"
+          title="重做上一笔（⌘⇧Z）"
+          disabled={!canRedo}
+          onClick={redo}
+        >
+          <ForwardRegular size={16} aria-hidden="true" />
         </IconButton>
         <IconButton
           kind="plain"

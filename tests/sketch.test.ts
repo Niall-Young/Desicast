@@ -5,13 +5,18 @@ import {
   SKETCH_EXPORT_PADDING,
   SKETCH_EXPORT_SIZE,
   SKETCH_MIN_EXTENT,
-  dropLastStroke,
+  addStroke,
+  clearSketch,
+  emptySketchHistory,
   hasSketchInk,
+  redoStroke,
   sketchBounds,
   sketchExportLineWidth,
   sketchExportTransform,
   traceStroke,
+  undoStroke,
   type SketchPoint,
+  type SketchStroke,
 } from "../src/renderer/sketch";
 
 function recorder() {
@@ -83,16 +88,37 @@ test("sketchExportTransform returns null without ink and limits zoom for tiny dr
   assert.equal(30 * dot.scale + dot.offsetY, SKETCH_EXPORT_SIZE / 2);
 });
 
-test("dropLastStroke removes one stroke at a time without touching the original", () => {
-  const first = [{ x: 0, y: 0 }],
-    second = [{ x: 10, y: 10 }],
-    third = [{ x: 20, y: 20 }];
-  const strokes = [first, second, third];
+test("sketch history undoes and redoes one stroke at a time without touching the original", () => {
+  const first: SketchStroke = [{ x: 0, y: 0 }],
+    second: SketchStroke = [{ x: 10, y: 10 }],
+    third: SketchStroke = [{ x: 20, y: 20 }];
+  const drawn = addStroke(
+    addStroke(addStroke(emptySketchHistory(), first), second),
+    third,
+  );
 
-  assert.deepEqual(dropLastStroke(strokes), [first, second]);
-  assert.deepEqual(dropLastStroke(dropLastStroke(strokes)), [first]);
-  assert.deepEqual(dropLastStroke([]), []);
-  assert.equal(strokes.length, 3);
+  assert.deepEqual(drawn, { strokes: [first, second, third], redo: [] });
+
+  const undone = undoStroke(drawn);
+  assert.deepEqual(undone, { strokes: [first, second], redo: [third] });
+  assert.deepEqual(undoStroke(undone), { strokes: [first], redo: [third, second] });
+  assert.deepEqual(redoStroke(undoStroke(undone)), {
+    strokes: [first, second],
+    redo: [third],
+  });
+
+  // Nothing to undo or redo leaves the history untouched.
+  const empty = emptySketchHistory();
+  assert.equal(undoStroke(empty), empty);
+  assert.equal(redoStroke(empty), empty);
+
+  // A new stroke discards the redo stack, and clearing drops everything.
+  assert.deepEqual(addStroke(undone, first), {
+    strokes: [first, second, first],
+    redo: [],
+  });
+  assert.deepEqual(clearSketch(), { strokes: [], redo: [] });
+  assert.equal(drawn.strokes.length, 3);
 });
 
 test("sketchExportLineWidth stays within the visible range", () => {
