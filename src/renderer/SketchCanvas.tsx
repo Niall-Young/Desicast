@@ -5,11 +5,16 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { DeleteRegular, SearchRegular } from "@mingcute/react/core-regular";
+import {
+  EraserRegular,
+  RefreshAnticlockwise1Regular,
+  SearchRegular,
+} from "@mingcute/react/core-regular";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   SKETCH_EXPORT_SIZE,
+  dropLastStroke,
   sketchExportLineWidth,
   sketchExportTransform,
   traceStroke,
@@ -46,7 +51,9 @@ export function SketchCanvas({
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<SketchStroke[]>([]);
   const drawing = useRef<SketchStroke | null>(null);
-  const [hasInk, setHasInk] = useState(false);
+  // Mirrors the stroke count so the actions follow the drawing without a redraw.
+  const [strokeCount, setStrokeCount] = useState(0);
+  const hasInk = strokeCount > 0;
 
   const redraw = useCallback(() => {
     const element = canvas.current,
@@ -92,7 +99,7 @@ export function SketchCanvas({
     const stroke = [localPoint(element, event)];
     drawing.current = stroke;
     strokes.current = [...strokes.current, stroke];
-    if (!hasInk) setHasInk(true);
+    setStrokeCount(strokes.current.length);
     redraw();
   }
 
@@ -116,10 +123,17 @@ export function SketchCanvas({
     redraw();
   }
 
+  function undo() {
+    drawing.current = null;
+    strokes.current = dropLastStroke(strokes.current);
+    setStrokeCount(strokes.current.length);
+    redraw();
+  }
+
   function clear() {
     strokes.current = [];
     drawing.current = null;
-    setHasInk(false);
+    setStrokeCount(0);
     redraw();
   }
 
@@ -169,12 +183,22 @@ export function SketchCanvas({
         <IconButton
           kind="plain"
           size="md"
+          aria-label="撤回上一笔"
+          title="撤回上一笔"
+          disabled={!hasInk}
+          onClick={undo}
+        >
+          <RefreshAnticlockwise1Regular size={16} aria-hidden="true" />
+        </IconButton>
+        <IconButton
+          kind="plain"
+          size="md"
           aria-label="清空手绘"
           title="清空手绘"
           disabled={!hasInk}
           onClick={clear}
         >
-          <DeleteRegular size={16} aria-hidden="true" />
+          <EraserRegular size={16} aria-hidden="true" />
         </IconButton>
         <Button
           kind="filled"

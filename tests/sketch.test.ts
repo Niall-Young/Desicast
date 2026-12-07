@@ -5,6 +5,7 @@ import {
   SKETCH_EXPORT_PADDING,
   SKETCH_EXPORT_SIZE,
   SKETCH_MIN_EXTENT,
+  dropLastStroke,
   hasSketchInk,
   sketchBounds,
   sketchExportLineWidth,
@@ -80,6 +81,18 @@ test("sketchExportTransform returns null without ink and limits zoom for tiny dr
   assert.equal(dot.scale, inner / SKETCH_MIN_EXTENT);
   assert.equal(30 * dot.scale + dot.offsetX, SKETCH_EXPORT_SIZE / 2);
   assert.equal(30 * dot.scale + dot.offsetY, SKETCH_EXPORT_SIZE / 2);
+});
+
+test("dropLastStroke removes one stroke at a time without touching the original", () => {
+  const first = [{ x: 0, y: 0 }],
+    second = [{ x: 10, y: 10 }],
+    third = [{ x: 20, y: 20 }];
+  const strokes = [first, second, third];
+
+  assert.deepEqual(dropLastStroke(strokes), [first, second]);
+  assert.deepEqual(dropLastStroke(dropLastStroke(strokes)), [first]);
+  assert.deepEqual(dropLastStroke([]), []);
+  assert.equal(strokes.length, 3);
 });
 
 test("sketchExportLineWidth stays within the visible range", () => {

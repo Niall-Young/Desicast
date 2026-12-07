@@ -81,6 +81,13 @@ export function sketchExportTransform(
   };
 }
 
+/** Removes the most recent stroke and returns a new array. */
+export function dropLastStroke(
+  strokes: readonly SketchStroke[],
+): SketchStroke[] {
+  return strokes.slice(0, -1);
+}
+
 /** Keeps the exported stroke visible for tiny drawings and bounded for large ones. */
 export function sketchExportLineWidth(baseWidth: number, scale: number) {
   return Math.min(Math.max(baseWidth * scale, 6), 28);
