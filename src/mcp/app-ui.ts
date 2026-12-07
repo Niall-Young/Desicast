@@ -1,3 +1,5 @@
+import { APP_VERSION } from "../core/version";
+
 export const APP_RESOURCE_URI = "ui://desicast/browser.html";
 export const APP_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
 
@@ -959,7 +961,7 @@ export function renderMcpAppHtml(): string {
   applyTheme();
   sendRequest("ui/initialize", {
     protocolVersion: "2026-01-26",
-    appInfo: { name: "DesiCast", version: "0.3.0" },
+    appInfo: { name: "DesiCast", version: "${APP_VERSION}" },
     appCapabilities: {},
   })
     .then((result) => {

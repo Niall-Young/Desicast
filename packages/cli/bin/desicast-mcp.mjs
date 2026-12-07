@@ -1,2 +1,4 @@
 #!/usr/bin/env node
-import "../dist/mcp.mjs";
+import { runMcpCli } from "../dist/mcp.mjs";
+
+await runMcpCli();

@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { runCli } from "../src/cli/index";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const run = promisify(execFile);
 const loadReleaseScript = () =>
@@ -81,6 +83,35 @@ test("CLI-only tarball and Plugin-only ZIP maintain strict boundaries and integr
       false,
       "CLI-only tarball must not contain plugin/",
     );
+
+    // Exercise the shipped entrypoints, including the import-based MCP wrapper.
+    await run("tar", ["-xzf", cliTgz, "-C", outDir]);
+    const cliDir = join(outDir, "package");
+    await symlink(resolve("node_modules"), join(cliDir, "node_modules"), "dir");
+    const cliVersion = await run(process.execPath, [
+      join(cliDir, "bin/desicast.mjs"), "--version",
+    ]);
+    assert.equal(cliVersion.stdout.trim(), version);
+    const client = new Client({ name: "release-package-test", version: "1" });
+    try {
+      await client.connect(new StdioClientTransport({
+        command: process.execPath,
+        args: [join(cliDir, "bin/desicast-mcp.mjs"), "--data-dir", join(outDir, "data")],
+        env: { ...process.env, DESICAST_TEST_MODE: "1" },
+        stderr: "pipe",
+      }));
+      assert.equal(client.getServerVersion()?.version, version);
+      const { tools } = await client.listTools();
+      assert.ok(tools.some((tool) => tool.name === "search_icons"));
+      const { resources } = await client.listResources();
+      assert.ok(resources.length > 0);
+      const resource = await client.readResource({ uri: resources[0].uri });
+      assert.ok(resource.contents.some((entry) =>
+        "text" in entry && entry.text.includes(`version: "${version}"`),
+      ));
+    } finally {
+      await client.close();
+    }
 
     // 2. Plugin-only archive
     const pluginResult = await packagePluginArchive({ outDir });

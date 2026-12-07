@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { IconService } from "../core/service";
 import { createDefaultSecrets } from "../core/secrets";
 import { defaultDataDir } from "../core/runtime-paths";
+import { APP_VERSION } from "../core/version";
 import {
   inspectCliOnPath,
   installCliSymlink,
@@ -32,7 +33,7 @@ import {
   type SkillAgentTarget,
 } from "./skill";
 
-export const CLI_VERSION = "0.3.0";
+export const CLI_VERSION = APP_VERSION;
 
 export interface CliIo {
   stdout: (text: string) => void;

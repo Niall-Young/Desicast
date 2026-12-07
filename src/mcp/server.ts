@@ -5,11 +5,7 @@ import { runMcpServer } from "./create-server";
 
 export { runMcpServer };
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
-  const args = process.argv.slice(2);
+export async function runMcpCli(args = process.argv.slice(2)) {
   const dirIndex = args.indexOf("--data-dir");
   const directory = dirIndex >= 0 ? args[dirIndex + 1] : defaultDataDir();
   if (!directory) throw new Error("--data-dir requires a directory");
@@ -25,4 +21,11 @@ if (
   }
 
   await runMcpServer({ dataDir: resolve(directory), idleTimeoutSeconds });
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  await runMcpCli();
 }

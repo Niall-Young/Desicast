@@ -1,6 +1,6 @@
 {
   "name": "desicast",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "description": "Standalone zero-resident CLI and optional MCP server for DesiCast public and team SVG icon libraries",
   "author": "Niall Young",
