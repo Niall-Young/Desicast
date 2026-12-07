@@ -1519,6 +1519,7 @@ export function App() {
                       pasting={pastingClipboard}
                       onPickFile={() => fileInput.current?.click()}
                       onDropFile={(file) => void loadFile(file)}
+                      onSketch={(dataUrl) => void searchImage(dataUrl)}
                       onConfigureModel={() => openSettings("model")}
                     />
                   )}

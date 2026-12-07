@@ -1,7 +1,65 @@
 /* Centered visual-search modal and full-workspace drag-and-drop overlay. */
 
 .visual-search-modal {
-  width: 420px;
+  width: 480px;
+}
+
+/* Freehand sketch surface above the image dropzone. */
+.visual-sketch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.visual-sketch-surface {
+  position: relative;
+  height: 240px;
+  border: 1px solid var(--nico-color-border);
+  border-radius: var(--nico-border-radius-sm);
+  background-color: var(--nico-color-background-neutral-subtle);
+  background-image: radial-gradient(
+    circle,
+    var(--nico-color-border-intense) 1px,
+    transparent 1.5px
+  );
+  background-size: 16px 16px;
+  background-position: 8px 8px;
+  color: var(--nico-color-text);
+  overflow: hidden;
+}
+
+.visual-sketch-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.visual-sketch-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--nico-font-size-xs);
+  line-height: 18px;
+  color: var(--nico-color-text-subtlest);
+  pointer-events: none;
+}
+
+.visual-sketch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.visual-sketch-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--nico-font-size-xs);
+  line-height: 18px;
+  color: var(--nico-color-text-subtlest);
 }
 
 .visual-modal-body {
@@ -12,8 +70,8 @@
 
 .visual-modal-dropzone {
   width: 100%;
-  min-height: 184px;
-  padding: 24px 20px;
+  min-height: 132px;
+  padding: 20px;
   border: 1px dashed var(--nico-color-border-intense);
   border-radius: var(--nico-border-radius-sm);
   background: var(--nico-color-background-neutral-subtle);

@@ -10,6 +10,7 @@ import {
   ModalTitle,
 } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/spinner";
+import { SketchCanvas } from "./SketchCanvas";
 import { hasDraggedFiles } from "./visual-search";
 import "./visual-search.css";
 
@@ -21,6 +22,7 @@ export function VisualSearchModal({
   pasting,
   onPickFile,
   onDropFile,
+  onSketch,
   onConfigureModel,
 }: {
   open: boolean;
@@ -30,6 +32,7 @@ export function VisualSearchModal({
   pasting: boolean;
   onPickFile: () => void;
   onDropFile: (file: File) => void;
+  onSketch: (dataUrl: string) => void;
   onConfigureModel: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -82,7 +85,9 @@ export function VisualSearchModal({
 
         <ModalBody className="visual-modal-body">
           {modelReady ? (
-            <BaseButton
+            <>
+              <SketchCanvas onSearch={onSketch} />
+              <BaseButton
               className="visual-modal-dropzone"
               data-dragging={dragging || undefined}
               disabled={pasting}
@@ -113,6 +118,7 @@ export function VisualSearchModal({
                 {`在 ${scopeLabel} 中匹配 · PNG、JPEG、WebP · 最大 8 MB`}
               </span>
             </BaseButton>
+            </>
           ) : (
             <div className="visual-modal-setup">
               <p className="visual-modal-setup-title">尚未配置视觉模型</p>
