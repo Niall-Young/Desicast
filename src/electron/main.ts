@@ -98,41 +98,28 @@ async function cliInfo() {
   const pathStatus = await inspectCliOnPath();
   const quote = (s: string) =>
     /^[A-Za-z0-9_./:@=-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
-  const cliInvoke =
-    pathStatus.installed && pathStatus.inPath
-      ? "desicast"
-      : packaged
-        ? quote(cliExecutable)
-        : `ELECTRON_RUN_AS_NODE=1 ${quote(process.execPath)} ${quote(cliExecutable)}`;
-  const codexCommand = [
-    "# 1. 将 DesiCast CLI 软链到 PATH（已安装可跳过）",
-    `${cliInvoke} install-cli`,
-    "",
-    "# 2. 安装版本自匹配的 Codex Skill 入口（按需调用 CLI，不常驻后台）",
-    "desicast skills install --agent codex",
-    "",
-    "# 可选：如需完整 Codex 插件，可从 Release 下载独立插件包后执行",
-    "# codex plugin marketplace add <解压后的插件目录> && codex plugin add desicast@desicast",
-  ].join("\n");
-  const claudeCommand = [
-    "# 1. 将 DesiCast CLI 软链到 PATH（已安装可跳过）",
-    `${cliInvoke} install-cli`,
-    "",
-    "# 2. 安装版本自匹配的 Claude Code Skill",
-    "desicast skills install --agent claude",
-  ].join("\n");
+  const cliReady = pathStatus.installed && pathStatus.inPath;
+  const cliInvoke = cliReady
+    ? "desicast"
+    : packaged
+      ? quote(cliExecutable)
+      : `ELECTRON_RUN_AS_NODE=1 ${quote(process.execPath)} ${quote(cliExecutable)}`;
+  const codexCommand = cliReady
+    ? "desicast skills install --agent codex"
+    : [`${cliInvoke} install-cli`, "desicast skills install --agent codex"].join(
+        "\n",
+      );
+  const claudeCommand = cliReady
+    ? "desicast skills install --agent claude"
+    : [
+        `${cliInvoke} install-cli`,
+        "desicast skills install --agent claude",
+      ].join("\n");
   const configuration = [
-    "# 检查状态与已启用图库（按需执行完即退出）",
     `${cliInvoke} status --json`,
-    "",
-    "# 检索并生成编号 PNG 预览拼图或交互式 HTML 预览",
     `${cliInvoke} search settings --json`,
     `${cliInvoke} preview settings --out /tmp/desicast-preview.png`,
-    `${cliInvoke} preview settings --html /tmp/desicast-preview.html`,
-    "",
-    "# 导出代码或输出版本匹配的 Agent Skill 指南",
     `${cliInvoke} get public:lucide:settings --target react`,
-    `${cliInvoke} skill`,
   ].join("\n");
   return {
     command,

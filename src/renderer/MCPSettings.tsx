@@ -212,10 +212,19 @@ export function MCPClientPanel({
   const inSettings = descriptionPlacement === "above-tabs";
   const description = (clientId: string) =>
     clientId === "other"
-      ? "按需执行 CLI 检索、预览与导出图标，命令结束即退出，不常驻后台进程"
+      ? "在终端按需检索、预览与导出图标"
       : clientId === "claude"
-        ? "安装零常驻 CLI 与 Skill 入口，在 Claude Code 中按需调用图标库"
-        : "安装零常驻 CLI 与 Skill 入口，在 Codex 中直接检索、预览并导出图标";
+        ? "在 Claude Code 中检索、预览并导出图标"
+        : "在 Codex 中检索、预览并导出图标";
+  const cliStatusDescription = !info
+    ? loadError
+      ? "状态读取失败"
+      : "正在检测 CLI 状态…"
+    : info.cliInstalled
+      ? info.cliInPath
+        ? `已安装至 ${info.cliPath}`
+        : `已软链至 ${info.cliPath}，请将 ${info.recommendedDir} 加入 PATH`
+      : "安装后可在终端直接使用 desicast 命令";
   const clientTabs = (
     <TabsPrimitive.List
       aria-label="接入方式"
@@ -230,74 +239,88 @@ export function MCPClientPanel({
       ))}
     </TabsPrimitive.List>
   );
+  const panels = clients.map((client) => (
+    <TabsPrimitive.Panel
+      key={client.id}
+      value={client.id}
+      className="mcp-panel"
+    >
+      <div className="mcp-code">
+        <div className="mcp-code-header">
+          <span>Bash</span>
+          <IconButton
+            kind="plain"
+            size="sm"
+            aria-label={client.copyLabel}
+            disabled={!info}
+            onClick={async () => {
+              try {
+                await api("copy", info![client.field]);
+                onNotice("接入命令已复制");
+              } catch (error) {
+                onError(error);
+              }
+            }}
+          >
+            <img src={copyIcon} className="mcp-icon" alt="" />
+          </IconButton>
+        </div>
+        <pre>
+          {info?.[client.field] ?? (loadError ? "配置暂不可用" : "正在读取…")}
+        </pre>
+      </div>
+    </TabsPrimitive.Panel>
+  ));
+  if (inSettings) {
+    return (
+      <div className="settings-list">
+        {onInstallCli && (
+          <div className="settings-cell">
+            <div>
+              <p>命令行工具</p>
+              <p className="settings-cell-description">
+                {cliStatusDescription}
+              </p>
+            </div>
+            <Button
+              kind="tonal"
+              loading={installingCli}
+              disabled={installingCli}
+              onClick={onInstallCli}
+            >
+              {info?.cliInstalled ? "更新软链" : "安装 CLI"}
+            </Button>
+          </div>
+        )}
+        <div className="settings-cell mcp-connector-cell">
+          <TabsPrimitive.Root
+            value={activeClient}
+            onValueChange={setActiveClient}
+            className="mcp-clients"
+          >
+            <div className="mcp-connector-row">
+              <div>
+                <p>接入命令</p>
+                <p className="settings-cell-description">
+                  {description(activeClient)}
+                </p>
+              </div>
+              {clientTabs}
+            </div>
+            {panels}
+          </TabsPrimitive.Root>
+        </div>
+      </div>
+    );
+  }
   return (
     <TabsPrimitive.Root
       value={activeClient}
       onValueChange={setActiveClient}
       className="mcp-clients"
     >
-      {inSettings ? (
-        <div className="mcp-client-header">
-          <div className="mcp-client-context">
-            <h2>连接器</h2>
-            <p className="mcp-client-description">{description(activeClient)}</p>
-          </div>
-          {onInstallCli && (
-            <Button
-              kind="tonal"
-              size="sm"
-              disabled={installingCli}
-              onClick={onInstallCli}
-            >
-              {installingCli
-                ? "安装中…"
-                : info?.cliInstalled
-                  ? "更新 CLI 软链"
-                  : "安装 CLI 到 PATH"}
-            </Button>
-          )}
-          {clientTabs}
-        </div>
-      ) : (
-        <div className="mcp-dialog-client-header">{clientTabs}</div>
-      )}
-      {clients.map((client) => (
-        <TabsPrimitive.Panel
-          key={client.id}
-          value={client.id}
-          className="mcp-panel"
-        >
-          <div className="mcp-code">
-            <div className="mcp-code-header">
-              <span>
-                {info?.cliInstalled
-                  ? `Bash · 已检测到 ${info.cliPath}`
-                  : "Bash · 零常驻按需 CLI"}
-              </span>
-              <IconButton
-                kind="plain"
-                size="sm"
-                aria-label={client.copyLabel}
-                disabled={!info}
-                onClick={async () => {
-                  try {
-                    await api("copy", info![client.field]);
-                    onNotice("接入命令已复制");
-                  } catch (error) {
-                    onError(error);
-                  }
-                }}
-              >
-                <img src={copyIcon} className="mcp-icon" alt="" />
-              </IconButton>
-            </div>
-            <pre>
-              {info?.[client.field] ??
-                (loadError ? "配置暂不可用" : "正在读取…")}
-            </pre>
-          </div>
-        </TabsPrimitive.Panel>
-      ))}
+      <div className="mcp-dialog-client-header">{clientTabs}</div>
+      {panels}
     </TabsPrimitive.Root>
   );
 }
