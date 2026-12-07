@@ -85,20 +85,38 @@ input {
   touch-action: none;
   outline: none;
 }
-.sidebar-resizer::before {
+/* Two segments that fade at both ends instead of one hard full-height line. */
+.sidebar-resizer::before,
+.sidebar-resizer::after {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
   left: 2px;
   width: 1px;
-  background: transparent;
-  transition: background-color 150ms ease;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--nico-color-border-brand) 28%,
+    var(--nico-color-border-brand) 72%,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.sidebar-resizer::before {
+  top: 0;
+  height: 46%;
+}
+.sidebar-resizer::after {
+  bottom: 0;
+  height: 46%;
 }
 .sidebar-resizer:hover::before,
+.sidebar-resizer:hover::after,
 .sidebar-resizer:focus-visible::before,
-.app.sidebar-resizing .sidebar-resizer::before {
-  background: var(--nico-color-border-brand);
+.sidebar-resizer:focus-visible::after,
+.app.sidebar-resizing .sidebar-resizer::before,
+.app.sidebar-resizing .sidebar-resizer::after {
+  opacity: 1;
 }
 .app.sidebar-resizing,
 .app.sidebar-resizing * {
