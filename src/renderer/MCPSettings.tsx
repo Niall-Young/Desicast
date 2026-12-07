@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { LinkButton } from "@/components/ui/link-button";
+import { StatusIndicator } from "@/components/ui/status-indicator";
 import {
   Modal,
   ModalContent,
@@ -111,6 +111,16 @@ export function MCPSettings({
     }
   }
 
+  const cliStatus = loadError
+    ? "配置暂不可用"
+    : !info
+      ? "正在读取 CLI 状态"
+      : !info.cliInstalled
+        ? "未安装到 PATH"
+        : info.cliInPath
+          ? `已安装 · ${info.cliPath ?? "PATH"}`
+          : `已软链 · 需将 ${info.recommendedDir} 加入 PATH`;
+
   return (
     <Modal
       open
@@ -140,38 +150,41 @@ export function MCPSettings({
         </ModalBody>
         <ModalFooter
           additionItem={
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <LinkButton
-                color="link"
-                aria-label="安装 CLI 到 PATH"
-                title="将内置 desicast 命令软链到 PATH"
-                aria-busy={busy === "install"}
-                disabled={busy !== null}
-                onClick={installCli}
-              >
-                {busy === "install"
-                  ? "安装中…"
-                  : info?.cliInstalled
-                    ? "更新 CLI 软链"
-                    : "安装 CLI 到 PATH"}
-              </LinkButton>
-              <LinkButton
-                color="link"
-                aria-label="检测 CLI 状态"
-                title="按需执行 desicast status 检测命令与图库状态"
-                aria-busy={busy === "check"}
-                disabled={busy !== null}
-                onClick={check}
-              >
-                {busy === "check" ? "检测中…" : "检测 CLI"}
-              </LinkButton>
-            </div>
+            <StatusIndicator
+              className="mcp-cli-status"
+              color={
+                loadError
+                  ? "negative"
+                  : info?.cliInstalled && info.cliInPath
+                    ? "positive"
+                    : "neutral"
+              }
+              title={info?.cliInstalled ? info.cliPath : undefined}
+            >
+              <span className="mcp-cli-status-text">{cliStatus}</span>
+            </StatusIndicator>
           }
         >
-          <Button kind="tonal" onClick={onClose}>
-            取消
+          <Button
+            kind="plain"
+            title="按需执行 desicast status 检测命令与图库状态"
+            loading={busy === "check"}
+            disabled={busy !== null}
+            onClick={check}
+          >
+            检测 CLI
           </Button>
-          <Button onClick={onClose}>确定</Button>
+          <Button
+            title="将内置 desicast 命令软链到 PATH"
+            loading={busy === "install"}
+            disabled={busy !== null}
+            onClick={installCli}
+          >
+            {info?.cliInstalled ? "更新 CLI 软链" : "安装 CLI 到 PATH"}
+          </Button>
+          <Button kind="tonal" onClick={onClose}>
+            完成
+          </Button>
         </ModalFooter>
       </ModalContent>
     </Modal>

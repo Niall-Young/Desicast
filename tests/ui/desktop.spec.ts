@@ -204,7 +204,7 @@ test("Desktop uses Gendesign, searches team icons, copies each target, and conne
   expect(assets).toHaveLength(6);
   for (const asset of assets)
     expect(asset).toEqual({ loaded: true, width: 16, height: 16 });
-  await page.getByRole("button", { name: "检测 CLI 状态" }).click();
+  await page.getByRole("button", { name: "检测 CLI", exact: true }).click();
   await expect(page.getByText(/CLI 正常 · v.*2 个来源/)).toBeVisible({
     timeout: 20_000,
   });
@@ -213,12 +213,12 @@ test("Desktop uses Gendesign, searches team icons, copies each target, and conne
     animations: "disabled",
     path: ".work/screenshots/mcp-light.png",
   });
-  await page.getByRole("button", { name: "确定", exact: true }).click();
+  await page.getByRole("button", { name: "完成", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("searchbox", { name: "搜索图标" })).toHaveValue(
     "搜索",
   );
-  for (const close of ["取消", "关闭 CLI 与 Skill 配置", "Escape"]) {
+  for (const close of ["完成", "关闭 CLI 与 Skill 配置", "Escape"]) {
     await page.getByRole("button", { name: "CLI 与 Skill 配置", exact: true }).click();
     await expect(dialog).toBeVisible();
     if (close === "Escape") await page.keyboard.press("Escape");

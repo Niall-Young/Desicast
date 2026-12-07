@@ -144,6 +144,16 @@
   overflow-wrap: anywhere;
   word-break: normal;
 }
+.mcp-cli-status {
+  max-width: 100%;
+  min-width: 0;
+}
+.mcp-cli-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mcp-dialog-client-header {
   flex-shrink: 0;
   display: flex;
