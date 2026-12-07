@@ -42,7 +42,15 @@ import {
   isDefaultPublicLibraryId,
   type PublicLibraryEntry,
 } from "./libraries";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import {
   SearchRegular,
   ClassifyRegular,
@@ -109,6 +117,37 @@ const labels: Record<Target, string> = {
   vue: "Vue",
   swiftui: "SwiftUI",
 };
+const SIDEBAR_WIDTH_KEY = "desicast.sidebar.width";
+const MIN_SIDEBAR_WIDTH = 160;
+const MAX_SIDEBAR_WIDTH = 480;
+
+function clampSidebarWidth(value: number): number {
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)));
+}
+
+function readSidebarWidth(): number | undefined {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+    if (!raw) return undefined;
+    const value = Number.parseFloat(raw);
+    return Number.isFinite(value) ? clampSidebarWidth(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeSidebarWidth(value: number | undefined): void {
+  try {
+    if (value === undefined) {
+      window.localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+    } else {
+      window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(value));
+    }
+  } catch {
+    // Ignore storage unavailability in restricted environments.
+  }
+}
+
 function Glyph({ children }: { children: ReactNode }) {
   return <span className="glyph">{children}</span>;
 }
@@ -242,6 +281,58 @@ export function App() {
     );
   }
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState<number | undefined>(
+    readSidebarWidth,
+  );
+  const [sidebarResizing, setSidebarResizing] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    const aside = sidebarRef.current;
+    if (!aside) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const startX = event.clientX;
+    const startWidth = aside.getBoundingClientRect().width;
+    let latest: number | undefined;
+    handle.setPointerCapture(event.pointerId);
+    setSidebarResizing(true);
+    const move = (moveEvent: PointerEvent) => {
+      latest = clampSidebarWidth(startWidth + moveEvent.clientX - startX);
+      setSidebarWidth(latest);
+    };
+    const stop = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+      handle.removeEventListener("pointercancel", stop);
+      setSidebarResizing(false);
+      if (latest !== undefined) writeSidebarWidth(latest);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+  }
+
+  function handleSidebarResizeKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 32 : 8;
+    const current =
+      sidebarWidth ?? sidebarRef.current?.getBoundingClientRect().width ?? 300;
+    let next: number | undefined;
+    if (event.key === "ArrowLeft") next = clampSidebarWidth(current - step);
+    else if (event.key === "ArrowRight") next = clampSidebarWidth(current + step);
+    else if (event.key === "Home") next = MIN_SIDEBAR_WIDTH;
+    else if (event.key === "End") next = MAX_SIDEBAR_WIDTH;
+    if (next === undefined) return;
+    event.preventDefault();
+    setSidebarWidth(next);
+    writeSidebarWidth(next);
+  }
+
+  function resetSidebarWidth() {
+    setSidebarWidth(undefined);
+    writeSidebarWidth(undefined);
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState("general");
   const openSettings = (section = "general") => {
@@ -857,7 +948,12 @@ export function App() {
   };
   return (
     <div
-      className={`app ${sidebarOpen ? "" : "sidebar-collapsed"} ${settingsOpen ? "settings-view" : page === "home" ? "home-view" : page === "library" ? "library-view" : ""}`}
+      className={`app ${sidebarOpen ? "" : "sidebar-collapsed"} ${sidebarResizing ? "sidebar-resizing" : ""} ${settingsOpen ? "settings-view" : page === "home" ? "home-view" : page === "library" ? "library-view" : ""}`}
+      style={
+        sidebarWidth
+          ? ({ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties)
+          : undefined
+      }
       onDragEnter={(event) => {
         if (!canDropOrPasteVision || !hasDraggedFiles(event.dataTransfer)) {
           return;
@@ -1062,6 +1158,7 @@ export function App() {
           <aside
             id="app-sidebar"
             className="sidebar"
+            ref={sidebarRef}
             aria-label="图库导航"
             aria-hidden={!sidebarOpen}
             inert={!sidebarOpen}
@@ -1238,6 +1335,19 @@ export function App() {
                 </Button>
               </div>
             </div>
+            <div
+              className="sidebar-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="调整侧边栏宽度"
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={MAX_SIDEBAR_WIDTH}
+              aria-valuenow={sidebarWidth}
+              tabIndex={0}
+              onPointerDown={startSidebarResize}
+              onKeyDown={handleSidebarResizeKey}
+              onDoubleClick={resetSidebarWidth}
+            />
           </aside>
           <main className="workspace">
             {draggingFile && canDropOrPasteVision && (
